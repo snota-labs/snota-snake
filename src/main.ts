@@ -79,9 +79,9 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
     <section class="player-panel player-panel-top" aria-label="Player two controls">
       <button class="menu-button" type="button">Menu</button>
       <div class="scores">
-        <span><span class="score-label" id="topScoreLabel">P2</span> <strong id="topScore">0</strong></span>
-        <span>Level <strong id="topLevel">1</strong></span>
-        <span>Best <strong id="topBest">0</strong></span>
+        <span class="score-tile"><span class="score-label" id="topScoreLabel">P2</span><strong id="topScore">0</strong></span>
+        <span class="score-tile"><span class="score-label">Level</span><strong id="topLevel">1</strong></span>
+        <span class="score-tile"><span class="score-label">Best</span><strong id="topBest">0</strong></span>
       </div>
       <section class="turn-controls" aria-label="Player two turn controls">
         <button class="turn-button" data-player="1" data-turn="left" type="button" aria-label="Player two turn left">Left</button>
@@ -100,9 +100,9 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
     <section class="player-panel player-panel-bottom" aria-label="Player one controls">
       <button class="menu-button" type="button">Menu</button>
       <div class="scores">
-        <span><span class="score-label" id="bottomScoreLabel">Score</span> <strong id="bottomScore">0</strong></span>
-        <span>Level <strong id="bottomLevel">1</strong></span>
-        <span>Best <strong id="bottomBest">0</strong></span>
+        <span class="score-tile"><span class="score-label" id="bottomScoreLabel">Score</span><strong id="bottomScore">0</strong></span>
+        <span class="score-tile"><span class="score-label">Level</span><strong id="bottomLevel">1</strong></span>
+        <span class="score-tile"><span class="score-label">Best</span><strong id="bottomBest">0</strong></span>
       </div>
       <section class="turn-controls" aria-label="Player one turn controls">
         <button class="turn-button" data-player="0" data-turn="left" type="button" aria-label="Player one turn left">Left</button>

@@ -176,12 +176,13 @@ a {
   justify-content: flex-end;
 }
 
-.scores > span {
+.score-tile {
   flex: 0 1 106px;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: auto auto;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  column-gap: 4px;
   min-width: 0;
   min-height: 42px;
   padding: 6px 8px;
@@ -194,18 +195,19 @@ a {
   white-space: nowrap;
 }
 
-.scores strong {
+.score-tile strong {
   color: var(--player-color-strong);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .score-label {
-  display: inline-flex;
-  align-items: center;
+  display: block;
   flex: 0 0 auto;
   padding: 0;
   border: 0;
   background: transparent;
+  line-height: 1;
 }
 
 .menu-button {
@@ -398,7 +400,7 @@ button:disabled {
     padding: 0 8px;
   }
 
-  .scores > span {
+  .score-tile {
     flex-basis: 82px;
     padding: 5px 6px;
   }
@@ -425,7 +427,7 @@ button:disabled {
     transform: translateY(22px);
   }
 
-  .shell[data-mode="one"] .player-panel-bottom .scores > span {
+  .shell[data-mode="one"] .player-panel-bottom .score-tile {
     min-width: 0;
     padding: 5px 8px;
   }
@@ -489,7 +491,7 @@ button:disabled {
     flex-wrap: wrap;
   }
 
-  .scores > span {
+  .score-tile {
     flex: 1 1 72px;
     min-height: 40px;
     padding: 5px 6px;
