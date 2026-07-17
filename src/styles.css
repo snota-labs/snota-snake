@@ -178,6 +178,10 @@ a {
 
 .scores > span {
   flex: 0 1 106px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
   min-height: 42px;
   padding: 6px 8px;
@@ -186,6 +190,7 @@ a {
   background: rgba(16, 19, 24, 0.76);
   text-align: center;
   font-size: 0.82rem;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -195,7 +200,8 @@ a {
 }
 
 .score-label {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
   padding: 0;
   border: 0;
@@ -392,7 +398,7 @@ button:disabled {
     padding: 0 8px;
   }
 
-  .scores span {
+  .scores > span {
     flex-basis: 82px;
     padding: 5px 6px;
   }
@@ -483,7 +489,7 @@ button:disabled {
     flex-wrap: wrap;
   }
 
-  .scores span {
+  .scores > span {
     flex: 1 1 72px;
     min-height: 40px;
     padding: 5px 6px;
