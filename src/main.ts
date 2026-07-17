@@ -1,14 +1,44 @@
 import "./styles.css";
 
 type Direction = "up" | "down" | "left" | "right";
+type TurnSide = "left" | "right";
+type PlayerIndex = 0 | 1;
+type ScreenState = "start" | "menu" | "playing" | "gameOver";
 type Cell = { x: number; y: number };
+type SnakeState = {
+  body: Cell[];
+  direction: Direction;
+  score: number;
+  alive: boolean;
+};
 
 const gridSize = 21;
-const stepMs = 110;
-const startSnake: Cell[] = [
-  { x: 10, y: 10 },
-  { x: 9, y: 10 },
-  { x: 8, y: 10 },
+const baseStepMs = 116;
+const pointsPerFood = 10;
+const pointsPerLevel = 50;
+const speedupPerLevelMs = 7;
+const minimumStepMs = 58;
+const startSnakes: SnakeState[] = [
+  {
+    body: [
+      { x: 5, y: 14 },
+      { x: 4, y: 14 },
+      { x: 3, y: 14 },
+    ],
+    direction: "right",
+    score: 0,
+    alive: true,
+  },
+  {
+    body: [
+      { x: 15, y: 6 },
+      { x: 16, y: 6 },
+      { x: 17, y: 6 },
+    ],
+    direction: "left",
+    score: 0,
+    alive: true,
+  },
 ];
 
 const directionVectors: Record<Direction, Cell> = {
@@ -25,87 +55,158 @@ const opposite: Record<Direction, Direction> = {
   right: "left",
 };
 
+const snakePaint = [
+  { body: "#851b39", head: "#fecdd3", glow: "#f4728b", headGlow: "#ffffff" },
+  { body: "#2563eb", head: "#bfdbfe", glow: "#60a5fa", headGlow: "#ffffff" },
+];
+
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
-  <main class="shell">
-    <section class="topbar" aria-label="Game status">
-      <a class="home-link" href="/">Snota Labs</a>
-      <div class="scores">
-        <span>Score <strong id="score">0</strong></span>
-        <span>Best <strong id="best">0</strong></span>
+  <main class="shell" data-mode="one" data-screen="start">
+    <a class="home-link" href="/">Snota Labs</a>
+
+    <section class="start-screen" aria-label="Choose game mode">
+      <div class="start-card">
+        <h1>Snota Snake</h1>
+        <div class="start-actions">
+          <button class="start-button continue-button" type="button">Continue</button>
+          <button class="start-button" data-start-mode="one" type="button">1 player</button>
+          <button class="start-button" data-start-mode="two" type="button">2 player</button>
+        </div>
+        <p class="ios-install-note">Tip: To add this to your Home Screen, tap Share, Add to Home Screen, leave Open as Web App on, then tap Add.</p>
       </div>
+    </section>
+
+    <section class="player-panel player-panel-top" aria-label="Player two controls">
+      <button class="menu-button" type="button">Menu</button>
+      <div class="scores">
+        <span><span class="score-label" id="topScoreLabel">P2</span> <strong id="topScore">0</strong></span>
+        <span>Level <strong id="topLevel">1</strong></span>
+        <span>Best <strong id="topBest">0</strong></span>
+      </div>
+      <section class="turn-controls" aria-label="Player two turn controls">
+        <button class="turn-button" data-player="1" data-turn="left" type="button" aria-label="Player two turn left">Left</button>
+        <button class="turn-button" data-player="1" data-turn="right" type="button" aria-label="Player two turn right">Right</button>
+      </section>
     </section>
 
     <section class="stage" aria-label="Snake game">
       <canvas id="board" width="630" height="630" aria-label="Snake board"></canvas>
       <div class="overlay hidden" id="overlay">
-        <p id="overlayTitle">Paused</p>
-        <button id="overlayButton" type="button">Resume</button>
+        <p id="overlayTitle">Game over</p>
+        <button id="overlayButton" type="button">Choose mode</button>
       </div>
     </section>
 
-    <section class="controls" aria-label="Game controls">
-      <button id="pauseButton" type="button">Pause</button>
-      <button id="restartButton" type="button">Restart</button>
+    <section class="player-panel player-panel-bottom" aria-label="Player one controls">
+      <button class="menu-button" type="button">Menu</button>
+      <div class="scores">
+        <span><span class="score-label" id="bottomScoreLabel">Score</span> <strong id="bottomScore">0</strong></span>
+        <span>Level <strong id="bottomLevel">1</strong></span>
+        <span>Best <strong id="bottomBest">0</strong></span>
+      </div>
+      <section class="turn-controls" aria-label="Player one turn controls">
+        <button class="turn-button" data-player="0" data-turn="left" type="button" aria-label="Player one turn left">Left</button>
+        <button class="turn-button" data-player="0" data-turn="right" type="button" aria-label="Player one turn right">Right</button>
+      </section>
     </section>
   </main>
 `;
 
+const shell = document.querySelector<HTMLElement>(".shell")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const context = canvas.getContext("2d")!;
-const scoreNode = document.querySelector<HTMLElement>("#score")!;
-const bestNode = document.querySelector<HTMLElement>("#best")!;
+const bottomScoreLabel = document.querySelector<HTMLElement>("#bottomScoreLabel")!;
+const bottomScoreNode = document.querySelector<HTMLElement>("#bottomScore")!;
+const topScoreNode = document.querySelector<HTMLElement>("#topScore")!;
+const bottomLevelNode = document.querySelector<HTMLElement>("#bottomLevel")!;
+const topLevelNode = document.querySelector<HTMLElement>("#topLevel")!;
+const bottomBestNode = document.querySelector<HTMLElement>("#bottomBest")!;
+const topBestNode = document.querySelector<HTMLElement>("#topBest")!;
 const overlay = document.querySelector<HTMLElement>("#overlay")!;
 const overlayTitle = document.querySelector<HTMLElement>("#overlayTitle")!;
 const overlayButton = document.querySelector<HTMLButtonElement>("#overlayButton")!;
-const pauseButton = document.querySelector<HTMLButtonElement>("#pauseButton")!;
-const restartButton = document.querySelector<HTMLButtonElement>("#restartButton")!;
+const startButtons = [...document.querySelectorAll<HTMLButtonElement>(".start-button")];
+const continueButton = document.querySelector<HTMLButtonElement>(".continue-button")!;
+const menuButtons = [...document.querySelectorAll<HTMLButtonElement>(".menu-button")];
+const turnButtons = [...document.querySelectorAll<HTMLButtonElement>(".turn-button")];
+const iosInstallNote = document.querySelector<HTMLElement>(".ios-install-note")!;
 
-let snake: Cell[] = startSnake.map((cell) => ({ ...cell }));
+stripModeQuery();
+installPreviewAwareManifest();
+let screenState: ScreenState = "start";
+let twoPlayer = false;
+let snakes = cloneStartSnakes();
 let food = placeFood();
-let direction: Direction = "right";
-let nextDirection: Direction = "right";
-let score = 0;
+let level = 1;
 let best = Number(localStorage.getItem("snota-snake-best") ?? 0);
-let paused = false;
 let gameOver = false;
+let hasStartedRound = false;
 let lastTick = 0;
 let touchStart: Cell | null = null;
+let directionQueues: [Direction[], Direction[]] = [[], []];
 
-bestNode.textContent = String(best);
+iosInstallNote.hidden = !shouldShowIosInstallNote();
+updateHud();
 draw();
 requestAnimationFrame(loop);
 
 window.addEventListener("keydown", (event) => {
-  const keyDirections: Record<string, Direction> = {
+  if (screenState === "start" || screenState === "menu") {
+    if (screenState === "menu" && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      continueGame();
+      return;
+    }
+
+    if (event.key === "1") {
+      event.preventDefault();
+      startGame(false);
+    } else if (event.key === "2") {
+      event.preventDefault();
+      startGame(true);
+    }
+    return;
+  }
+
+  const playerOneKeys: Record<string, Direction> = {
     ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+  };
+  const playerTwoKeys: Record<string, Direction> = {
     w: "up",
     W: "up",
-    ArrowDown: "down",
     s: "down",
     S: "down",
-    ArrowLeft: "left",
     a: "left",
     A: "left",
-    ArrowRight: "right",
     d: "right",
     D: "right",
   };
 
   if (event.key === " ") {
     event.preventDefault();
-    togglePause();
+    if (screenState === "gameOver") showStartScreen();
     return;
   }
 
   if (event.key === "Enter" && gameOver) {
-    restart();
+    showStartScreen();
     return;
   }
 
-  const candidate = keyDirections[event.key];
-  if (candidate) {
+  const playerOneDirection = playerOneKeys[event.key];
+  if (playerOneDirection) {
     event.preventDefault();
-    queueDirection(candidate);
+    queueDirection(0, playerOneDirection);
+    return;
+  }
+
+  const playerTwoDirection = playerTwoKeys[event.key];
+  if (playerTwoDirection) {
+    event.preventDefault();
+    queueDirection(twoPlayer ? 1 : 0, playerTwoDirection);
   }
 });
 
@@ -121,21 +222,36 @@ canvas.addEventListener("pointerup", (event) => {
 
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
   if (Math.abs(dx) > Math.abs(dy)) {
-    queueDirection(dx > 0 ? "right" : "left");
+    queueDirection(0, dx > 0 ? "right" : "left");
   } else {
-    queueDirection(dy > 0 ? "down" : "up");
+    queueDirection(0, dy > 0 ? "down" : "up");
   }
 });
 
-pauseButton.addEventListener("click", togglePause);
-restartButton.addEventListener("click", restart);
+startButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!button.dataset.startMode) return;
+    startGame(button.dataset.startMode === "two");
+  });
+});
+continueButton.addEventListener("click", continueGame);
+menuButtons.forEach((button) => button.addEventListener("click", showMenuScreen));
+turnButtons.forEach((button) => {
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    const player = Number(button.dataset.player) as PlayerIndex;
+    const side = button.dataset.turn as TurnSide;
+    if (screenState !== "playing" || (!twoPlayer && player === 1)) return;
+    turn(player, side);
+  });
+});
 overlayButton.addEventListener("click", () => {
-  if (gameOver) restart();
-  else togglePause();
+  showStartScreen();
 });
 
 function loop(time: number) {
-  if (!paused && !gameOver && time - lastTick >= stepMs) {
+  if (screenState === "playing" && !gameOver && time - lastTick >= currentStepMs()) {
     tick();
     lastTick = time;
   }
@@ -145,30 +261,70 @@ function loop(time: number) {
 }
 
 function tick() {
-  direction = nextDirection;
-  const vector = directionVectors[direction];
-  const head = snake[0];
-  const nextHead = wrap({ x: head.x + vector.x, y: head.y + vector.y });
+  const activeSnakes = getActiveSnakes();
+  const planned = activeSnakes.map((snake, player) => {
+    snake.direction = directionQueues[player].shift() ?? snake.direction;
+    const vector = directionVectors[snake.direction];
+    const head = snake.body[0];
+    const nextHead = wrap({ x: head.x + vector.x, y: head.y + vector.y });
+    return {
+      player: player as PlayerIndex,
+      snake,
+      nextHead,
+      willEat: nextHead.x === food.x && nextHead.y === food.y,
+    };
+  });
 
-  if (snake.some((cell) => cell.x === nextHead.x && cell.y === nextHead.y)) {
+  const deadPlayers = new Set<PlayerIndex>();
+  planned.forEach((plan, index) => {
+    if (deadPlayers.has(plan.player)) return;
+
+    planned.forEach((otherPlan, otherIndex) => {
+      if (index !== otherIndex && plan.nextHead.x === otherPlan.nextHead.x && plan.nextHead.y === otherPlan.nextHead.y) {
+        deadPlayers.add(plan.player);
+        deadPlayers.add(otherPlan.player);
+      }
+    });
+
+    activeSnakes.forEach((otherSnake, otherPlayer) => {
+      const body = otherSnake.body;
+      const collisionBody = otherPlayer === plan.player && !plan.willEat ? body.slice(0, -1) : body;
+      if (collisionBody.some((cell) => cell.x === plan.nextHead.x && cell.y === plan.nextHead.y)) {
+        deadPlayers.add(plan.player);
+      }
+    });
+  });
+
+  if (deadPlayers.size > 0) {
+    deadPlayers.forEach((player) => {
+      snakes[player].alive = false;
+    });
     endGame();
     return;
   }
 
-  snake.unshift(nextHead);
+  let ateFood = false;
+  planned.forEach((plan) => {
+    plan.snake.body.unshift(plan.nextHead);
+    if (plan.willEat) {
+      plan.snake.score += pointsPerFood;
+      ateFood = true;
+    } else {
+      plan.snake.body.pop();
+    }
+  });
 
-  if (nextHead.x === food.x && nextHead.y === food.y) {
-    score += 10;
-    scoreNode.textContent = String(score);
-    if (score > best) {
-      best = score;
-      bestNode.textContent = String(best);
+  if (ateFood) {
+    level = currentLevel();
+    const total = totalScore();
+    if (total > best) {
+      best = total;
       localStorage.setItem("snota-snake-best", String(best));
     }
     food = placeFood();
-  } else {
-    snake.pop();
   }
+
+  updateHud();
 }
 
 function draw() {
@@ -193,10 +349,15 @@ function draw() {
     context.stroke();
   }
 
+  if (!hasStartedRound) return;
+
   drawCell(food, cellSize, "#ff6b4a", "#ffd66b");
 
-  snake.forEach((cell, index) => {
-    drawCell(cell, cellSize, index === 0 ? "#d9ff70" : "#7ee787", index === 0 ? "#ffffff" : "#b7f7c4");
+  getActiveSnakes().forEach((snake, player) => {
+    snake.body.forEach((cell, index) => {
+      const paint = snakePaint[player];
+      drawCell(cell, cellSize, index === 0 ? paint.head : paint.body, index === 0 ? paint.headGlow : paint.glow);
+    });
   });
 }
 
@@ -225,10 +386,36 @@ function roundedRect(x: number, y: number, width: number, height: number, radius
   context.closePath();
 }
 
-function queueDirection(candidate: Direction) {
-  if (candidate !== opposite[direction]) {
-    nextDirection = candidate;
-  }
+function queueDirection(player: PlayerIndex, candidate: Direction) {
+  const snake = snakes[player];
+  if (!snake) return;
+  const queue = directionQueues[player];
+  const lastDirection = queue[queue.length - 1] ?? snake.direction;
+  if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  queue.push(candidate);
+  if (queue.length > 2) queue.shift();
+}
+
+function turn(player: PlayerIndex, side: TurnSide) {
+  const snake = snakes[player];
+  const queue = directionQueues[player];
+  const baseDirection = queue[queue.length - 1] ?? snake.direction;
+  const turns: Record<Direction, { left: Direction; right: Direction }> = {
+    up: { left: "left", right: "right" },
+    right: { left: "up", right: "down" },
+    down: { left: "right", right: "left" },
+    left: { left: "down", right: "up" },
+  };
+
+  queueDirection(player, turns[baseDirection][side]);
+}
+
+function currentStepMs() {
+  return Math.max(minimumStepMs, baseStepMs - (level - 1) * speedupPerLevelMs);
+}
+
+function currentLevel() {
+  return Math.floor(totalScore() / pointsPerLevel) + 1;
 }
 
 function wrap(cell: Cell): Cell {
@@ -245,40 +432,145 @@ function placeFood(): Cell {
       x: Math.floor(Math.random() * gridSize),
       y: Math.floor(Math.random() * gridSize),
     };
-  } while (snake.some((cell) => cell.x === candidate.x && cell.y === candidate.y));
+  } while (getActiveSnakes().some((snake) => snake.body.some((cell) => cell.x === candidate.x && cell.y === candidate.y)));
 
   return candidate;
 }
 
-function togglePause() {
-  if (gameOver) return;
-  paused = !paused;
-  pauseButton.textContent = paused ? "Resume" : "Pause";
-  overlayTitle.textContent = "Paused";
-  overlayButton.textContent = "Resume";
-  overlay.classList.toggle("hidden", !paused);
-}
-
 function endGame() {
   gameOver = true;
-  pauseButton.disabled = true;
-  overlayTitle.textContent = "Game over";
-  overlayButton.textContent = "Restart";
+  screenState = "gameOver";
+  overlayTitle.textContent = gameOverTitle();
+  overlayButton.textContent = "Choose mode";
   overlay.classList.remove("hidden");
+  updateHud();
 }
 
-function restart() {
-  snake = startSnake.map((cell) => ({ ...cell }));
-  food = placeFood();
-  direction = "right";
-  nextDirection = "right";
-  score = 0;
-  paused = false;
+function startGame(selectedTwoPlayer: boolean) {
+  twoPlayer = selectedTwoPlayer;
+  resetRound();
+  hasStartedRound = true;
+  screenState = "playing";
+  updateHud();
+}
+
+function showMenuScreen() {
+  if (screenState !== "playing") return;
+  screenState = "menu";
+  overlay.classList.add("hidden");
+  updateHud();
+}
+
+function continueGame() {
+  if (screenState !== "menu") return;
+  screenState = "playing";
+  lastTick = 0;
+  updateHud();
+}
+
+function showStartScreen() {
+  screenState = "start";
+  twoPlayer = false;
+  hasStartedRound = false;
+  resetRound();
+  updateHud();
+}
+
+function resetRound() {
+  snakes = cloneStartSnakes();
+  directionQueues = [[], []];
+  level = 1;
   gameOver = false;
   lastTick = 0;
-  scoreNode.textContent = "0";
-  pauseButton.textContent = "Pause";
-  pauseButton.disabled = false;
+  food = placeFood();
   overlay.classList.add("hidden");
 }
 
+function updateHud() {
+  shell.dataset.mode = twoPlayer ? "two" : "one";
+  shell.dataset.screen = screenState;
+  bottomScoreLabel.textContent = twoPlayer ? "P1" : "Score";
+  bottomScoreNode.textContent = String(snakes[0].score);
+  topScoreNode.textContent = String(snakes[1].score);
+  bottomLevelNode.textContent = String(level);
+  topLevelNode.textContent = String(level);
+  bottomBestNode.textContent = String(best);
+  topBestNode.textContent = String(best);
+  continueButton.hidden = screenState !== "menu";
+  turnButtons.forEach((button) => {
+    button.disabled = screenState !== "playing";
+  });
+}
+
+function gameOverTitle() {
+  if (!twoPlayer) return "Game over";
+  const [playerOne, playerTwo] = snakes;
+  if (playerOne.score > playerTwo.score) return "P1 wins";
+  if (playerTwo.score > playerOne.score) return "P2 wins";
+  return "Draw";
+}
+
+function totalScore() {
+  return getActiveSnakes().reduce((sum, snake) => sum + snake.score, 0);
+}
+
+function getActiveSnakes() {
+  return twoPlayer ? snakes : [snakes[0]];
+}
+
+function cloneStartSnakes() {
+  return startSnakes.map((snake) => ({
+    body: snake.body.map((cell) => ({ ...cell })),
+    direction: snake.direction,
+    score: 0,
+    alive: true,
+  })) as [SnakeState, SnakeState];
+}
+
+function stripModeQuery() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("players")) {
+    params.delete("players");
+    const nextSearch = params.toString();
+    window.history.replaceState({}, document.title, `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`);
+  }
+}
+
+function installPreviewAwareManifest() {
+  const isPreview = window.location.pathname.startsWith("/_preview/");
+  const appName = `Snota Snake${isPreview ? " (preview)" : ""}`;
+  const scope = isPreview ? "/_preview/snake/" : "/snake/";
+  const startUrl = scope;
+  const appDarkBlue = "#111827";
+  const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="${appDarkBlue}"/><path d="M118 286c0-72 58-130 130-130h70c42 0 76 34 76 76s-34 76-76 76H206c-19 0-34 15-34 34s15 34 34 34h158v58H206c-51 0-92-41-92-92s41-92 92-92h112c10 0 18-8 18-18s-8-18-18-18h-70c-40 0-72 32-72 72h-58Z" fill="#851b39"/><circle cx="318" cy="232" r="13" fill="#bfdbfe"/></svg>`;
+  const iconUrl = `data:image/svg+xml,${encodeURIComponent(svgIcon)}`;
+  const manifest = {
+    name: appName,
+    short_name: appName,
+    start_url: startUrl,
+    scope,
+    display: "standalone",
+    orientation: "any",
+    background_color: appDarkBlue,
+    theme_color: appDarkBlue,
+    icons: [
+      { src: iconUrl, sizes: "any", type: "image/svg+xml", purpose: "any maskable" },
+    ],
+  };
+  const manifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }));
+  const manifestLink = document.createElement("link");
+  manifestLink.rel = "manifest";
+  manifestLink.href = manifestUrl;
+  document.head.append(manifestLink);
+
+  document.title = appName;
+  document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", appName);
+}
+
+function shouldShowIosInstallNote() {
+  const platform = navigator.platform || "";
+  const userAgent = navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/.test(userAgent) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  return isIos && !isStandalone;
+}
