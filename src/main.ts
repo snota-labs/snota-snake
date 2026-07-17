@@ -56,7 +56,7 @@ const opposite: Record<Direction, Direction> = {
 };
 
 const snakePaint = [
-  { body: "#851b39", head: "#fecdd3", glow: "#f4728b", headGlow: "#ffffff" },
+  { body: "#e11d48", head: "#fecdd3", glow: "#f4728b", headGlow: "#ffffff" },
   { body: "#2563eb", head: "#bfdbfe", glow: "#60a5fa", headGlow: "#ffffff" },
 ];
 
@@ -542,7 +542,7 @@ function installPreviewAwareManifest() {
   const scope = isPreview ? "/_preview/snake/" : "/snake/";
   const startUrl = scope;
   const appDarkBlue = "#111827";
-  const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="${appDarkBlue}"/><path d="M118 286c0-72 58-130 130-130h70c42 0 76 34 76 76s-34 76-76 76H206c-19 0-34 15-34 34s15 34 34 34h158v58H206c-51 0-92-41-92-92s41-92 92-92h112c10 0 18-8 18-18s-8-18-18-18h-70c-40 0-72 32-72 72h-58Z" fill="#851b39"/><circle cx="318" cy="232" r="13" fill="#bfdbfe"/></svg>`;
+  const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="${appDarkBlue}"/><path d="M118 286c0-72 58-130 130-130h70c42 0 76 34 76 76s-34 76-76 76H206c-19 0-34 15-34 34s15 34 34 34h158v58H206c-51 0-92-41-92-92s41-92 92-92h112c10 0 18-8 18-18s-8-18-18-18h-70c-40 0-72 32-72 72h-58Z" fill="#e11d48"/><circle cx="318" cy="232" r="13" fill="#bfdbfe"/></svg>`;
   const iconUrl = `data:image/svg+xml,${encodeURIComponent(svgIcon)}`;
   const manifest = {
     name: appName,
