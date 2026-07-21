@@ -62,7 +62,7 @@ const snakePaint = [
 
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
   <main class="shell" data-mode="one" data-screen="start">
-    <a class="home-link" href="/">Snota Labs</a>
+    <a class="home-link" href="/">Snota Snake</a>
 
     <section class="start-screen" aria-label="Choose game mode">
       <div class="start-card">
@@ -80,8 +80,8 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
       <button class="menu-button" type="button">Menu</button>
       <div class="scores">
         <span class="score-tile"><span class="score-label" id="topScoreLabel">P2</span><strong id="topScore">0</strong></span>
-        <span class="score-tile"><span class="score-label">Level</span><strong id="topLevel">1</strong></span>
-        <span class="score-tile"><span class="score-label">Best</span><strong id="topBest">0</strong></span>
+        <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="topLevel">1</strong></span>
+        <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="topBest">0</strong></span>
       </div>
       <section class="turn-controls" aria-label="Player two turn controls">
         <button class="turn-button" data-player="1" data-turn="left" type="button" aria-label="Player two turn left">Left</button>
@@ -92,8 +92,18 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
     <section class="stage" aria-label="Snake game">
       <canvas id="board" width="630" height="630" aria-label="Snake board"></canvas>
       <div class="overlay hidden" id="overlay">
-        <p id="overlayTitle">Game over</p>
-        <button id="overlayButton" type="button">Choose mode</button>
+        <div class="overlay-actions overlay-actions-top" aria-label="Player two round actions">
+          <button class="overlay-primary" type="button">Next round</button>
+          <button class="overlay-menu" type="button">Menu</button>
+        </div>
+        <div class="overlay-message">
+          <p id="overlayTitle">Game over</p>
+          <p class="overlay-score" id="overlayScore"></p>
+        </div>
+        <div class="overlay-actions overlay-actions-bottom" aria-label="Player one round actions">
+          <button class="overlay-primary" type="button">Try again</button>
+          <button class="overlay-menu" type="button">Menu</button>
+        </div>
       </div>
     </section>
 
@@ -101,8 +111,8 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
       <button class="menu-button" type="button">Menu</button>
       <div class="scores">
         <span class="score-tile"><span class="score-label" id="bottomScoreLabel">Score</span><strong id="bottomScore">0</strong></span>
-        <span class="score-tile"><span class="score-label">Level</span><strong id="bottomLevel">1</strong></span>
-        <span class="score-tile"><span class="score-label">Best</span><strong id="bottomBest">0</strong></span>
+        <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="bottomLevel">1</strong></span>
+        <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="bottomBest">0</strong></span>
       </div>
       <section class="turn-controls" aria-label="Player one turn controls">
         <button class="turn-button" data-player="0" data-turn="left" type="button" aria-label="Player one turn left">Left</button>
@@ -116,6 +126,7 @@ const shell = document.querySelector<HTMLElement>(".shell")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const context = canvas.getContext("2d")!;
 const bottomScoreLabel = document.querySelector<HTMLElement>("#bottomScoreLabel")!;
+const topScoreLabel = document.querySelector<HTMLElement>("#topScoreLabel")!;
 const bottomScoreNode = document.querySelector<HTMLElement>("#bottomScore")!;
 const topScoreNode = document.querySelector<HTMLElement>("#topScore")!;
 const bottomLevelNode = document.querySelector<HTMLElement>("#bottomLevel")!;
@@ -124,7 +135,9 @@ const bottomBestNode = document.querySelector<HTMLElement>("#bottomBest")!;
 const topBestNode = document.querySelector<HTMLElement>("#topBest")!;
 const overlay = document.querySelector<HTMLElement>("#overlay")!;
 const overlayTitle = document.querySelector<HTMLElement>("#overlayTitle")!;
-const overlayButton = document.querySelector<HTMLButtonElement>("#overlayButton")!;
+const overlayScore = document.querySelector<HTMLElement>("#overlayScore")!;
+const overlayPrimaryButtons = [...document.querySelectorAll<HTMLButtonElement>(".overlay-primary")];
+const overlayMenuButtons = [...document.querySelectorAll<HTMLButtonElement>(".overlay-menu")];
 const startButtons = [...document.querySelectorAll<HTMLButtonElement>(".start-button")];
 const continueButton = document.querySelector<HTMLButtonElement>(".continue-button")!;
 const menuButtons = [...document.querySelectorAll<HTMLButtonElement>(".menu-button")];
@@ -139,8 +152,11 @@ let snakes = cloneStartSnakes();
 let food = placeFood();
 let level = 1;
 let best = Number(localStorage.getItem("snota-snake-best") ?? 0);
+let bestAtRoundStart = best;
+let matchWins: [number, number] = [0, 0];
 let gameOver = false;
 let hasStartedRound = false;
+let pausedScreenState: "playing" | "gameOver" = "playing";
 let lastTick = 0;
 let touchStart: Cell | null = null;
 let directionQueues: [Direction[], Direction[]] = [[], []];
@@ -187,12 +203,12 @@ window.addEventListener("keydown", (event) => {
 
   if (event.key === " ") {
     event.preventDefault();
-    if (screenState === "gameOver") showStartScreen();
+    if (screenState === "gameOver") startNextRound();
     return;
   }
 
   if (event.key === "Enter" && gameOver) {
-    showStartScreen();
+    startNextRound();
     return;
   }
 
@@ -246,9 +262,8 @@ turnButtons.forEach((button) => {
     turn(player, side);
   });
 });
-overlayButton.addEventListener("click", () => {
-  showStartScreen();
-});
+overlayPrimaryButtons.forEach((button) => button.addEventListener("click", startNextRound));
+overlayMenuButtons.forEach((button) => button.addEventListener("click", showMenuScreen));
 
 function loop(time: number) {
   if (screenState === "playing" && !gameOver && time - lastTick >= currentStepMs()) {
@@ -351,7 +366,7 @@ function draw() {
 
   if (!hasStartedRound) return;
 
-  drawCell(food, cellSize, "#ff6b4a", "#ffd66b");
+  drawCell(food, cellSize, "#22c55e", "#86efac");
 
   getActiveSnakes().forEach((snake, player) => {
     snake.body.forEach((cell, index) => {
@@ -440,14 +455,31 @@ function placeFood(): Cell {
 function endGame() {
   gameOver = true;
   screenState = "gameOver";
-  overlayTitle.textContent = gameOverTitle();
-  overlayButton.textContent = "Choose mode";
+  if (twoPlayer) {
+    const winner = roundWinner();
+    if (winner !== null) matchWins[winner] += 1;
+    overlayTitle.textContent = winner === null ? "Draw!" : `${winner === 0 ? "Red" : "Blue"} wins!`;
+    overlayScore.textContent = `Red: ${matchWins[0]} - Blue: ${matchWins[1]}`;
+    overlayPrimaryButtons.forEach((button) => { button.textContent = "Next round"; });
+  } else {
+    overlayTitle.textContent = snakes[0].score > bestAtRoundStart ? "High score!" : "Nice try!";
+    overlayScore.textContent = `Score: ${snakes[0].score}`;
+    overlayPrimaryButtons.forEach((button) => { button.textContent = "Try again"; });
+  }
   overlay.classList.remove("hidden");
+  updateHud();
+}
+
+function startNextRound() {
+  resetRound();
+  hasStartedRound = true;
+  screenState = "playing";
   updateHud();
 }
 
 function startGame(selectedTwoPlayer: boolean) {
   twoPlayer = selectedTwoPlayer;
+  matchWins = [0, 0];
   resetRound();
   hasStartedRound = true;
   screenState = "playing";
@@ -455,7 +487,8 @@ function startGame(selectedTwoPlayer: boolean) {
 }
 
 function showMenuScreen() {
-  if (screenState !== "playing") return;
+  if (screenState !== "playing" && screenState !== "gameOver") return;
+  pausedScreenState = screenState;
   screenState = "menu";
   overlay.classList.add("hidden");
   updateHud();
@@ -463,16 +496,9 @@ function showMenuScreen() {
 
 function continueGame() {
   if (screenState !== "menu") return;
-  screenState = "playing";
+  screenState = pausedScreenState;
   lastTick = 0;
-  updateHud();
-}
-
-function showStartScreen() {
-  screenState = "start";
-  twoPlayer = false;
-  hasStartedRound = false;
-  resetRound();
+  overlay.classList.toggle("hidden", screenState !== "gameOver");
   updateHud();
 }
 
@@ -483,15 +509,17 @@ function resetRound() {
   gameOver = false;
   lastTick = 0;
   food = placeFood();
+  bestAtRoundStart = best;
   overlay.classList.add("hidden");
 }
 
 function updateHud() {
   shell.dataset.mode = twoPlayer ? "two" : "one";
   shell.dataset.screen = screenState;
-  bottomScoreLabel.textContent = twoPlayer ? "P1" : "Score";
-  bottomScoreNode.textContent = String(snakes[0].score);
-  topScoreNode.textContent = String(snakes[1].score);
+  bottomScoreLabel.textContent = "Score";
+  topScoreLabel.textContent = twoPlayer ? "Score" : "P2";
+  bottomScoreNode.textContent = twoPlayer ? `${matchWins[0]}-${matchWins[1]}` : String(snakes[0].score);
+  topScoreNode.textContent = twoPlayer ? `${matchWins[1]}-${matchWins[0]}` : String(snakes[1].score);
   bottomLevelNode.textContent = String(level);
   topLevelNode.textContent = String(level);
   bottomBestNode.textContent = String(best);
@@ -502,12 +530,9 @@ function updateHud() {
   });
 }
 
-function gameOverTitle() {
-  if (!twoPlayer) return "Game over";
-  const [playerOne, playerTwo] = snakes;
-  if (playerOne.score > playerTwo.score) return "P1 wins";
-  if (playerTwo.score > playerOne.score) return "P2 wins";
-  return "Draw";
+function roundWinner(): PlayerIndex | null {
+  if (snakes[0].alive === snakes[1].alive) return null;
+  return snakes[0].alive ? 0 : 1;
 }
 
 function totalScore() {
