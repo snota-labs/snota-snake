@@ -65,6 +65,10 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
     <a class="home-link" href="/">Snota Snake</a>
 
     <section class="start-screen" aria-label="Choose game mode">
+      <div class="input-mode-toggle" role="group" aria-label="Control type">
+        <button type="button" data-input-choice="touch">Phone/tablet</button>
+        <button type="button" data-input-choice="keyboard">Desktop/laptop</button>
+      </div>
       <div class="start-card">
         <h1>Snota Snake</h1>
         <div class="start-actions">
@@ -119,6 +123,17 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
         <button class="turn-button" data-player="0" data-turn="right" type="button" aria-label="Player one turn right">Right</button>
       </section>
     </section>
+
+    <div class="keyboard-help keyboard-help-p2" aria-label="Player two uses W A S D">
+      <span class="key-cluster key-cluster-wasd" aria-hidden="true">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+      </span>
+    </div>
+    <div class="keyboard-help keyboard-help-p1" aria-label="Player one uses the arrow keys">
+      <span class="key-cluster key-cluster-arrows" aria-hidden="true">
+        <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
+      </span>
+    </div>
   </main>
 `;
 
@@ -143,9 +158,14 @@ const continueButton = document.querySelector<HTMLButtonElement>(".continue-butt
 const menuButtons = [...document.querySelectorAll<HTMLButtonElement>(".menu-button")];
 const turnButtons = [...document.querySelectorAll<HTMLButtonElement>(".turn-button")];
 const iosInstallNote = document.querySelector<HTMLElement>(".ios-install-note")!;
+const inputModeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-input-choice]")];
+const keyboardInputQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+type InputMode = "touch" | "keyboard";
+let inputModeOverride = readInputModeOverride();
 
 stripModeQuery();
-installPreviewAwareManifest();
+applyInputMode();
+keyboardInputQuery.addEventListener("change", applyInputMode);
 let screenState: ScreenState = "start";
 let twoPlayer = false;
 let snakes = cloneStartSnakes();
@@ -167,6 +187,12 @@ draw();
 requestAnimationFrame(loop);
 
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && (screenState === "playing" || screenState === "gameOver")) {
+    event.preventDefault();
+    showMenuScreen();
+    return;
+  }
+
   if (screenState === "start" || screenState === "menu") {
     if (screenState === "menu" && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
@@ -248,6 +274,13 @@ startButtons.forEach((button) => {
   button.addEventListener("click", () => {
     if (!button.dataset.startMode) return;
     startGame(button.dataset.startMode === "two");
+  });
+});
+inputModeButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    inputModeOverride = button.dataset.inputChoice as InputMode;
+    localStorage.setItem("snota-snake-input-mode", inputModeOverride);
+    applyInputMode();
   });
 });
 continueButton.addEventListener("click", continueGame);
@@ -561,35 +594,17 @@ function stripModeQuery() {
   }
 }
 
-function installPreviewAwareManifest() {
-  const isPreview = window.location.pathname.startsWith("/_preview/");
-  const appName = `Snota Snake${isPreview ? " (preview)" : ""}`;
-  const scope = isPreview ? "/_preview/snake/" : "/snake/";
-  const startUrl = scope;
-  const appDarkBlue = "#111827";
-  const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="${appDarkBlue}"/><path d="M118 286c0-72 58-130 130-130h70c42 0 76 34 76 76s-34 76-76 76H206c-19 0-34 15-34 34s15 34 34 34h158v58H206c-51 0-92-41-92-92s41-92 92-92h112c10 0 18-8 18-18s-8-18-18-18h-70c-40 0-72 32-72 72h-58Z" fill="#e11d48"/><circle cx="318" cy="232" r="13" fill="#bfdbfe"/></svg>`;
-  const iconUrl = `data:image/svg+xml,${encodeURIComponent(svgIcon)}`;
-  const manifest = {
-    name: appName,
-    short_name: appName,
-    start_url: startUrl,
-    scope,
-    display: "standalone",
-    orientation: "any",
-    background_color: appDarkBlue,
-    theme_color: appDarkBlue,
-    icons: [
-      { src: iconUrl, sizes: "any", type: "image/svg+xml", purpose: "any maskable" },
-    ],
-  };
-  const manifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }));
-  const manifestLink = document.createElement("link");
-  manifestLink.rel = "manifest";
-  manifestLink.href = manifestUrl;
-  document.head.append(manifestLink);
+function applyInputMode() {
+  const inputMode = inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
+  document.documentElement.dataset.inputMode = inputMode;
+  inputModeButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.inputChoice === inputMode));
+  });
+}
 
-  document.title = appName;
-  document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", appName);
+function readInputModeOverride(): InputMode | null {
+  const savedMode = localStorage.getItem("snota-snake-input-mode");
+  return savedMode === "touch" || savedMode === "keyboard" ? savedMode : null;
 }
 
 function shouldShowIosInstallNote() {

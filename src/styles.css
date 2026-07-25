@@ -87,6 +87,41 @@ a {
   overflow: hidden;
 }
 
+.input-mode-toggle {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.input-mode-toggle button {
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 5px;
+  color: #94a3b8;
+  background: transparent;
+  font-size: 0.72rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.input-mode-toggle button[aria-pressed="true"] {
+  color: #e2e8f0;
+  background: rgba(71, 85, 105, 0.72);
+}
+
+.input-mode-toggle button:focus-visible {
+  outline: 2px solid #f6fbf6;
+  outline-offset: 1px;
+}
+
 .shell[data-screen="start"] .start-screen,
 .shell[data-screen="menu"] .start-screen {
   display: grid;
@@ -286,6 +321,10 @@ a {
   justify-content: space-between;
 }
 
+.keyboard-help {
+  display: none;
+}
+
 .stage {
   grid-area: board;
   position: relative;
@@ -475,13 +514,7 @@ button:disabled {
   --button-color: var(--blue-player);
 }
 
-@media (min-width: 941px) {
-  .shell {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-}
-
-@media (max-width: 940px) and (orientation: portrait) {
+:root[data-input-mode="touch"] {
   .shell {
     width: min(100vw - 20px, 520px);
     min-height: 100svh;
@@ -492,7 +525,7 @@ button:disabled {
       "top"
       "board"
       "bottom";
-    gap: 6px;
+    gap: 8px;
   }
 
   .player-panel-top,
@@ -520,6 +553,7 @@ button:disabled {
   .scores {
     grid-column: 1;
     grid-row: 1;
+    gap: 8px;
   }
 
   .menu-button {
@@ -585,150 +619,115 @@ button:disabled {
   }
 }
 
-@media (max-width: 940px) and (orientation: landscape) {
-  .shell {
-    width: 100vw;
-    min-height: 100svh;
-    min-height: 100dvh;
-    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-rows: 1fr;
-    grid-template-areas: "bottom board top";
-    gap: 8px;
-  }
-
-  .player-panel {
-    position: relative;
-    align-self: stretch;
-    width: 100%;
-    max-width: none;
-  }
-
-  .scores,
+:root[data-input-mode="keyboard"] {
   .turn-controls {
-    gap: 5px;
-  }
-
-  .shell[data-screen="playing"] .player-panel-bottom,
-  .shell[data-screen="gameOver"] .player-panel-bottom {
-    grid-area: bottom;
+    display: none;
   }
 
   .shell[data-screen="playing"][data-mode="two"] .player-panel-top,
   .shell[data-screen="gameOver"][data-mode="two"] .player-panel-top {
-    grid-area: top;
-    transform: none;
+    display: none;
   }
 
-  .start-screen {
-    grid-column: 1 / -1;
-    grid-row: 1;
+  .shell[data-screen="playing"],
+  .shell[data-screen="gameOver"] {
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 
-  .scores {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: min(100%, 132px);
-    transform: translate(-50%, -50%);
-    flex-direction: column;
-    flex-wrap: nowrap;
+  .player-panel-bottom {
+    align-self: center;
   }
 
-  .score-tile {
-    flex: 0 0 auto;
-    width: 100%;
-    min-height: 40px;
-    padding: 5px 6px;
-  }
-
-  .menu-button {
-    grid-column: 1;
-    grid-row: 1;
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    min-height: 40px;
-  }
-
-  .turn-controls {
-    position: absolute;
-    inset: 0;
-    display: contents;
-  }
-
-  .turn-button {
-    position: fixed;
-    left: max(6px, env(safe-area-inset-left));
-    z-index: 2;
-    width: clamp(72px, 15dvh, 104px);
-    min-width: 72px;
-    height: clamp(58px, 18dvh, 84px);
-    min-height: 58px;
-    padding: 0 8px;
-  }
-
-  .player-panel-bottom .turn-button:first-child {
-    top: max(6px, env(safe-area-inset-top));
-  }
-
-  .player-panel-bottom .turn-button:last-child {
-    bottom: max(6px, env(safe-area-inset-bottom));
-  }
-
-  .player-panel-top .turn-button {
-    top: max(6px, env(safe-area-inset-top));
-    bottom: auto;
-    transform: rotate(180deg);
-  }
-
-  .player-panel-top .turn-button:first-child {
-    right: max(6px, env(safe-area-inset-right));
-    left: auto;
-  }
-
-  .player-panel-top .turn-button:last-child {
-    right: auto;
-    left: max(6px, env(safe-area-inset-left));
-  }
-
-  .player-panel-top .scores {
-    transform: translate(-50%, -50%) rotate(180deg);
-  }
-
-  .stage {
-    width: min(calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom))), calc(100svw - 280px), 680px);
-  }
-
-  .shell[data-mode="two"] .stage {
-    width: min(calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom))), calc(100svw - 300px), 680px);
-  }
-
-  .shell[data-mode="one"] {
-    grid-template-columns: minmax(132px, 1fr) auto minmax(132px, 1fr);
-  }
-
-  .shell[data-mode="one"] .player-panel-bottom {
+  .shell[data-screen="playing"] .keyboard-help,
+  .shell[data-screen="gameOver"] .keyboard-help {
     grid-area: bottom;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #94a3b8;
   }
 
-  .player-panel-bottom .turn-button:first-child {
-    top: auto;
-    right: auto;
-    bottom: max(6px, env(safe-area-inset-bottom));
-    left: max(6px, env(safe-area-inset-left));
+  .keyboard-help-p1 {
+    justify-self: end;
   }
 
-  .player-panel-bottom .turn-button:last-child {
-    top: auto;
-    right: max(6px, env(safe-area-inset-right));
-    bottom: max(6px, env(safe-area-inset-bottom));
-    left: auto;
+  .keyboard-help-p2 {
+    justify-self: start;
   }
 
-  .shell[data-mode="one"] .player-panel-bottom .menu-button {
-    top: max(6px, env(safe-area-inset-top));
-    right: max(6px, env(safe-area-inset-right));
+  .shell[data-mode="one"] .keyboard-help-p2 {
+    display: none;
+  }
+
+  .key-cluster {
+    display: grid;
+    grid-template-columns: repeat(3, 28px);
+    grid-template-rows: repeat(2, 28px);
+    gap: 3px;
+  }
+
+  .key-cluster kbd {
+    display: grid;
+    place-items: center;
+    border: 1px solid #475569;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #cbd5e1;
+    font: 700 0.72rem/1 ui-sans-serif, system-ui, sans-serif;
+    box-shadow: 0 2px 0 #334155;
+  }
+
+  .key-cluster kbd:first-child {
+    grid-column: 2;
+  }
+
+  .key-cluster kbd:nth-child(n + 2) {
+    grid-row: 2;
+  }
+
+  .key-cluster kbd:nth-child(2) {
+    grid-column: 1;
+  }
+
+  .key-cluster kbd:nth-child(3) {
+    grid-column: 2;
+  }
+
+  .key-cluster kbd:nth-child(4) {
+    grid-column: 3;
+  }
+
+  .keyboard-help-p1 kbd {
+    color: var(--red-player);
+  }
+
+  .keyboard-help-p2 kbd {
+    color: var(--blue-player);
+  }
+
+  .shell[data-screen="playing"][data-mode="two"] .home-link,
+  .shell[data-screen="gameOver"][data-mode="two"] .home-link {
+    display: inline-flex;
+  }
+
+  .shell[data-screen="playing"][data-mode="two"] .player-panel-bottom .menu-button,
+  .shell[data-screen="gameOver"][data-mode="two"] .player-panel-bottom .menu-button {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 4;
+    display: block;
+    width: auto;
+    height: auto;
+    min-width: 76px;
+    min-height: 42px;
+  }
+
+  .player-panel {
+    --player-color: var(--button-color);
+    --player-color-strong: var(--button-color);
+    --player-color-soft: rgba(71, 85, 105, 0.3);
   }
 }
 
