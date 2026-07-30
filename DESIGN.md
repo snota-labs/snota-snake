@@ -83,25 +83,39 @@ be treated as regressions to avoid.
 - Food spawns on an empty cell; eating it grows the snake, adds points, and
   respawns food.
 - Score increases in fixed increments per food; level increases at score
-  thresholds and increases snake speed, down to a minimum step time.
-- A round ends when a snake collides with a wall-adjacent obstruction (i.e.
-  itself), another snake's body, or the two snakes' heads collide;
-  in two-player, round wins are tallied across rounds within a match.
-- Best score is tracked and persisted across sessions (single-player).
+  thresholds and increases snake speed, down to a minimum step time. In
+  two-player, level/speed is a single shared meter driven by both players'
+  combined score (not per-player) — both snakes always move at the same
+  speed.
+- A round ends when a snake collides with its own body, another snake's
+  body, or the two snakes' heads collide; in two-player, round wins are
+  tallied across rounds within a match.
+- Best score is tracked and persisted across sessions, and reflects
+  single-player performance only. **Fix:** today it's actually the best
+  combined total ever seen across both single- and two-player rounds (a
+  two-player round's summed score can silently overwrite the single-player
+  high score) — two-player round totals must no longer be able to overwrite
+  it.
 
 **Controls:**
 
-- Keyboard: arrow keys for player one, WASD for player two (when in
-  two-player mode).
+- Keyboard: arrow keys always control player one; WASD always controls
+  player two when in two-player mode, and doubles as an alternate control
+  for player one in single-player mode.
 - Touch/pointer: on-screen turn (left/right relative) buttons per player,
   and swipe-to-turn gestures on the game canvas for player one.
 - An input-mode toggle (touch vs. keyboard) that auto-detects a sensible
   default and can be manually overridden; the override choice persists
   across sessions.
-- **No player input intended as a turn command may be silently dropped**,
-  including under rapid or simultaneous input from both players sharing one
-  device. This is a top-priority correctness requirement, not a nice-to-have
-  — current behavior here needs verification and, if it drops input, fixing.
+- **No player input intended as a turn command may be silently dropped.**
+  This is a top-priority correctness requirement, not a nice-to-have. Known
+  risk in the current implementation: each player's pending-direction queue
+  is capped at 2 entries and silently discards the oldest queued turn beyond
+  that (`queueDirection`'s `if (queue.length > 2) queue.shift()`) — a third
+  rapid turn from one player can vanish before it's ever applied. (Cross-player
+  interference is not a structural risk today — each player's input queue is
+  independent — but the single-player queue-depth cap is a real, verified gap
+  to close.)
 
 **Screens and flow:**
 
@@ -117,8 +131,9 @@ be treated as regressions to avoid.
 
 - Installable as a PWA (manifest + service worker), working offline once
   installed/cached.
-- Platform-appropriate install guidance shown to users who could install but
-  haven't (e.g. the current iOS "Add to Home Screen" tip).
+- Install guidance shown to users who could install but haven't, on
+  platforms where that needs an explicit nudge (currently: an iOS-specific
+  "Add to Home Screen" tip; no other platform has this today).
 
 **Reusability (fork-friendliness):**
 
@@ -126,9 +141,11 @@ be treated as regressions to avoid.
   localStorage key prefix, and the home-link target/visibility must all be
   adjustable from one clearly-identified place in the code, without touching
   game logic.
-- The Vite deploy base path, Docker image name, and nginx server config
-  remain ordinary one-line edits in their existing config files — not
-  further parameterized (see Non-Goals).
+- The Vite deploy base path (`base` in `vite.config.ts`) remains an ordinary
+  one-line edit, not further parameterized (see Non-Goals). `nginx.conf` is
+  already generic and needs no changes to fork; the Docker image name is a
+  `docker build -t <name>` argument, not stored in any file, so there's
+  nothing to parameterize there either.
 - The repo includes a LICENSE file and a README section describing what to
   edit to stand up your own fork.
 
