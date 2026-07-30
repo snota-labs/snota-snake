@@ -35,9 +35,11 @@ things we're deliberately not doing).
 
 Snota Snake is a small browser Snake game (single-player and local two-player)
 deployed at `https://snotalabs.com/snake/` as an installable PWA. It was built
-quickly, exploratory/"vibe-coded" style: the entire app — game state, input
-handling, rendering, DOM templating, and PWA/HUD wiring — lives in one ~600
-line `src/main.ts`, with no tests, no lint/format tooling, and no CI.
+quickly, exploratory/"vibe-coded" style: game state, input handling,
+rendering, DOM templating, and HUD updates all live together in one ~600 line
+`src/main.ts`, with no tests, no lint/format tooling, and no CI. (PWA
+plumbing itself — manifest, service worker — is already handled separately
+via `vite-plugin-pwa` in `vite.config.ts`.)
 
 There is no specific incident, bug, or upcoming feature forcing this work.
 The motivation is general code quality: bring the project up to a standard
@@ -46,19 +48,20 @@ so that future changes (bug fixes, tweaks, features) are easy and safe to
 make, rather than continuing to accrete inside one large file.
 
 This is a hobby project on a personal site, not a business-critical service
-with real traffic/SLA concerns — the bar we're aiming for is **solid
-small-project hygiene**, not enterprise-grade rigor:
+with real traffic/SLA concerns, so the bar we're aiming for is **solid
+small-project hygiene, not enterprise-grade rigor** — the specifics of what
+that means (module boundaries, what gets tested, what CI checks run) belong
+in Requirements, not here.
 
-- Clean, modular code (game logic, rendering, input, and UI/PWA wiring
-  separated) that's easy to reason about and extend.
-- Automated tests for the game logic that matters (movement, collisions,
-  scoring, leveling), so regressions are caught without manual replay.
-- Basic CI (lint, typecheck, build, test) so problems surface before deploy.
-- No dead code, consistent structure, reasonable naming/documentation.
-
-Out of scope for this motivation: SLAs, formal observability/monitoring,
-performance budgets, or treating this as if it needed to scale to real
-concurrent traffic.
+A second, related motivation: today the game is tied to `snotalabs.com` in
+ways that go beyond styling — deploy path, branding, and storage keys are
+baked into the code rather than configured. We want this to become a real
+reusable template: someone else should be able to fork the repo, swap in
+their own name/branding/deploy target, and get a working clone with minimal
+effort. This is a first-class goal alongside the hygiene rework, not just an
+incidental side effect of cleaner code — it will shape Requirements (e.g.
+what must be configurable) and likely calls for setup documentation and a
+license file, not just internal restructuring.
 
 The rework should preserve the game as-is in spirit — same core gameplay,
 modes, and UX — but small UX fixes/rough-edge cleanups are welcome
