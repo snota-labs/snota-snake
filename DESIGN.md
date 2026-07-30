@@ -153,24 +153,29 @@ be treated as regressions to avoid.
 
 **Visual/layout stability across refactor:**
 
-- A lot of the current polish (button placement, tile alignment, spacing) on
-  mobile/tablet came from real iterative manual tuning, not a first design
-  pass. Any structural refactor of the DOM template (currently the template
-  string in `main.ts`) or `styles.css` must be checked against reference
-  screenshots taken *before* the refactor, covering at minimum: a small
-  phone, a large phone, and a tablet, each in both portrait and landscape,
-  plus a standard desktop width — across the game's key screens (start,
-  playing 1P, playing 2P, menu, game over).
-- This is a manual visual check, not automated pixel-diffing — the point is
-  catching accidental regressions, not treating the current layout as
-  unchangeable. Intentional improvements are still welcome; they just need
-  to be deliberate, not incidental fallout from restructuring.
-- Landscape on phones/tablets is deliberately *not* a first-class layout
-  today — there's no dedicated landscape design, and the current
-  cramped/unoptimized landscape appearance intentionally nudges the player
-  to rotate back to portrait. Screenshots should confirm that "please
-  rotate" impression survives the refactor (or is intentionally revisited),
-  rather than being silently smoothed over as if it were a bug.
+- Requirement: a structural refactor of the DOM template (currently the
+  template string in `main.ts`) or `styles.css` must not unintentionally
+  change the rendered layout. A lot of the current polish (button placement,
+  tile alignment, spacing) on mobile/tablet came from real iterative manual
+  tuning, not a first design pass, and shouldn't be lost as an incidental
+  side effect of restructuring. This is not a mandate to freeze the current
+  layout as gospel — intentional improvements are welcome, they just need to
+  be deliberate choices, not accidental fallout.
+- Verification: take reference screenshots *before* any such refactor step
+  and compare after, covering the game's key screens (start, playing 1P,
+  playing 2P, menu, game over) across a reasonable device/orientation
+  spread — at minimum a small phone, a large phone, and a tablet in both
+  portrait and landscape, plus a standard desktop width. This is a manual
+  visual check, not automated pixel-diffing; use judgment on which
+  screen×viewport combinations are actually likely to differ rather than
+  exhaustively re-shooting all of them every time.
+- Landscape on phones/tablets has no dedicated design today — there's no
+  landscape-specific CSS at all, and the cramped, unoptimized look that
+  results is a side effect of never having built a landscape layout, not a
+  purpose-built one. We're choosing to preserve that "please rotate" effect
+  rather than build out a real landscape layout as part of this rework, so
+  screenshots should confirm it's still present after refactoring, not
+  silently smoothed over as if it were a bug to fix.
 
 *(more pending)*
 
