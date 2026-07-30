@@ -172,8 +172,8 @@ be treated as regressions to avoid.
 - Landscape on phones/tablets has no dedicated design today — there's no
   landscape-specific CSS at all, and the cramped, unoptimized look that
   results is a side effect of never having built a landscape layout, not a
-  purpose-built one. We're choosing to preserve that "please rotate" effect
-  rather than build out a real landscape layout as part of this rework, so
+  purpose-built one. We're choosing to preserve that rotate-your-device
+  nudge rather than build out a real landscape layout as part of this rework, so
   screenshots should confirm it's still present after refactoring, not
   silently smoothed over as if it were a bug to fix.
 
