@@ -54,14 +54,16 @@ that means (module boundaries, what gets tested, what CI checks run) belong
 in Requirements, not here.
 
 A second, related motivation: today the game is tied to `snotalabs.com` in
-ways that go beyond styling — deploy path, branding, and storage keys are
-baked into the code rather than configured. We want this to become a real
-reusable template: someone else should be able to fork the repo, swap in
-their own name/branding/deploy target, and get a working clone with minimal
-effort. This is a first-class goal alongside the hygiene rework, not just an
-incidental side effect of cleaner code — it will shape Requirements (e.g.
-what must be configurable) and likely calls for setup documentation and a
-license file, not just internal restructuring.
+ways that go beyond styling — deploy path, branding, storage keys, and
+navigation links that assume it's hosted as one app under a parent site
+(e.g. a home link back to `/`) are baked into the code rather than
+configured. We want this to become a real reusable template: someone else
+should be able to fork the repo, swap in their own name/branding/deploy
+target, and get a working standalone clone with minimal effort. This is a
+first-class goal alongside the hygiene rework, not just an incidental side
+effect of cleaner code — it will shape Requirements (e.g. what must be
+configurable) and likely calls for setup documentation and a license file,
+not just internal restructuring.
 
 The rework should preserve the game as-is in spirit — same core gameplay,
 modes, and UX — but small UX fixes/rough-edge cleanups are welcome
