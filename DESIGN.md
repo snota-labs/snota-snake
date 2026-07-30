@@ -72,6 +72,72 @@ be treated as regressions to avoid.
 
 ## Requirements
 
+### Functional requirements
+
+**Core gameplay (preserve current behavior, in spirit):**
+
+- Grid-based Snake on a wrap-around board (leaving one edge re-enters the
+  opposite edge).
+- Two modes: single-player, and local two-player (both players on the same
+  device/screen).
+- Food spawns on an empty cell; eating it grows the snake, adds points, and
+  respawns food.
+- Score increases in fixed increments per food; level increases at score
+  thresholds and increases snake speed, down to a minimum step time.
+- A round ends when a snake collides with a wall-adjacent obstruction (i.e.
+  itself), another snake's body, or the two snakes' heads collide;
+  in two-player, round wins are tallied across rounds within a match.
+- Best score is tracked and persisted across sessions (single-player).
+
+**Controls:**
+
+- Keyboard: arrow keys for player one, WASD for player two (when in
+  two-player mode).
+- Touch/pointer: on-screen turn (left/right relative) buttons per player,
+  and swipe-to-turn gestures on the game canvas for player one.
+- An input-mode toggle (touch vs. keyboard) that auto-detects a sensible
+  default and can be manually overridden; the override choice persists
+  across sessions.
+- **No player input intended as a turn command may be silently dropped**,
+  including under rapid or simultaneous input from both players sharing one
+  device. This is a top-priority correctness requirement, not a nice-to-have
+  — current behavior here needs verification and, if it drops input, fixing.
+
+**Screens and flow:**
+
+- Start screen: choose input mode, choose 1-player or 2-player, or continue
+  a paused game.
+- Playing screen: HUD showing score(s), level, and best score.
+- Pause/menu, reachable via a Menu button or Escape, resumable from where it
+  left off.
+- Game-over overlay: shows round/match result and offers "try again"/"next
+  round" and "menu" actions.
+
+**Installability:**
+
+- Installable as a PWA (manifest + service worker), working offline once
+  installed/cached.
+- Platform-appropriate install guidance shown to users who could install but
+  haven't (e.g. the current iOS "Add to Home Screen" tip).
+
+**Reusability (fork-friendliness):**
+
+- Display name/title, PWA manifest branding fields, theme colors, the
+  localStorage key prefix, and the home-link target/visibility must all be
+  adjustable from one clearly-identified place in the code, without touching
+  game logic.
+- The Vite deploy base path, Docker image name, and nginx server config
+  remain ordinary one-line edits in their existing config files — not
+  further parameterized (see Non-Goals).
+- The repo includes a LICENSE file and a README section describing what to
+  edit to stand up your own fork.
+
+### Non-Functional requirements
+
+*(pending)*
+
+### Non-Goals
+
 *(pending)*
 
 ## Design Overview
