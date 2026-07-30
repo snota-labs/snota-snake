@@ -151,7 +151,28 @@ be treated as regressions to avoid.
 
 ### Non-Functional requirements
 
-*(pending)*
+**Visual/layout stability across refactor:**
+
+- A lot of the current polish (button placement, tile alignment, spacing) on
+  mobile/tablet came from real iterative manual tuning, not a first design
+  pass. Any structural refactor of the DOM template (currently the template
+  string in `main.ts`) or `styles.css` must be checked against reference
+  screenshots taken *before* the refactor, covering at minimum: a small
+  phone, a large phone, and a tablet, each in both portrait and landscape,
+  plus a standard desktop width — across the game's key screens (start,
+  playing 1P, playing 2P, menu, game over).
+- This is a manual visual check, not automated pixel-diffing — the point is
+  catching accidental regressions, not treating the current layout as
+  unchangeable. Intentional improvements are still welcome; they just need
+  to be deliberate, not incidental fallout from restructuring.
+- Landscape on phones/tablets is deliberately *not* a first-class layout
+  today — there's no dedicated landscape design, and the current
+  cramped/unoptimized landscape appearance intentionally nudges the player
+  to rotate back to portrait. Screenshots should confirm that "please
+  rotate" impression survives the refactor (or is intentionally revisited),
+  rather than being silently smoothed over as if it were a bug.
+
+*(more pending)*
 
 ### Non-Goals
 
