@@ -175,13 +175,18 @@ be treated as regressions to avoid.
 
 - Automated tests cover both the pure game-logic layer (movement,
   wrap-around, collision detection — self/other-snake/head-on, scoring,
-  leveling/speed, input queueing including the queue-depth-drop fix,
-  best-score persistence rule) and DOM-facing behavior (screen
-  transitions between start/playing/menu/game-over, HUD updates, button
-  wiring) — not just the pure logic in isolation.
+  leveling/speed, the input-queue-depth-drop fix, and specifically that a
+  two-player round's combined score can no longer overwrite the
+  single-player best score) and user-facing behavior (screen transitions
+  between start/playing/menu/game-over, HUD updates reflecting game state,
+  and player interactions producing the correct in-game effect) — not just
+  the pure logic in isolation. Achieving the latter will likely require
+  decomposing `main.ts` into testable units; that decomposition is a Design
+  Overview/Detailed Design decision, not specified here.
 - GitHub Actions runs lint, typecheck, automated tests, and build on every
   pull request; all must pass, enforced as a required check before merge
-  (branch protection).
+  (branch protection). (No lint tooling is configured in the repo today —
+  choosing it is a Design decision.)
 
 *(more pending)*
 
