@@ -53,17 +53,16 @@ small-project hygiene, not enterprise-grade rigor** — the specifics of what
 that means (module boundaries, what gets tested, what CI checks run) belong
 in Requirements, not here.
 
-A second, related motivation: today the game is tied to `snotalabs.com` in
-ways that go beyond styling — deploy path, branding, storage keys, and
-navigation links that assume it's hosted as one app under a parent site
-(e.g. a home link back to `/`) are baked into the code rather than
-configured. We want this to become a real reusable template: someone else
-should be able to fork the repo, swap in their own name/branding/deploy
-target, and get a working standalone clone with minimal effort. This is a
-first-class goal alongside the hygiene rework, not just an incidental side
-effect of cleaner code — it will shape Requirements (e.g. what must be
-configurable) and likely calls for setup documentation and a license file,
-not just internal restructuring.
+One concrete symptom of that same hygiene problem: several
+`snotalabs.com`-specific values — branding text, theme colors, the
+localStorage key prefix, the home-link target — are hardcoded and
+duplicated across multiple files instead of centralized. Cleaning that up
+is in scope as ordinary hygiene, the same as any other duplicated/scattered
+logic would be. It is explicitly **not** a distinct "make this a reusable
+template for others" goal — no forking/templating features, setup docs, or
+licensing are in scope; anyone determined to fork it can do so with
+ordinary editing (LLM-assisted or not) regardless of how centralized the
+values are.
 
 The rework should preserve the game as-is in spirit — same core gameplay,
 modes, and UX — but small UX fixes/rough-edge cleanups are welcome
@@ -135,21 +134,16 @@ be treated as regressions to avoid.
   platforms where that needs an explicit nudge (currently: an iOS-specific
   "Add to Home Screen" tip; no other platform has this today).
 
-**Reusability (fork-friendliness):**
-
-- Display name/title, PWA manifest branding fields, theme colors, the
-  localStorage key prefix, and the home-link target/visibility must all be
-  adjustable from one clearly-identified place in the code, without touching
-  game logic.
-- The Vite deploy base path (`base` in `vite.config.ts`) remains an ordinary
-  one-line edit, not further parameterized (see Non-Goals). `nginx.conf` is
-  already generic and needs no changes to fork; the Docker image name is a
-  `docker build -t <name>` argument, not stored in any file, so there's
-  nothing to parameterize there either.
-- The repo includes a LICENSE file and a README section describing what to
-  edit to stand up your own fork.
-
 ### Non-Functional requirements
+
+**Maintainability — no scattered magic values:**
+
+- Branding text, theme colors, PWA manifest fields, the localStorage key
+  prefix, and the home-link target are each defined once, in one
+  clearly-identified place, and referenced from there — not duplicated
+  string literals scattered across multiple files as they are today. This
+  is ordinary hygiene (the same standard any other duplicated logic in the
+  codebase should meet), not a feature built for hypothetical forkers.
 
 **Visual/layout stability across refactor:**
 
