@@ -171,6 +171,18 @@ be treated as regressions to avoid.
   screenshots should confirm it's still present after refactoring, not
   silently smoothed over as if it were a bug to fix.
 
+**Testability & CI:**
+
+- Automated tests cover both the pure game-logic layer (movement,
+  wrap-around, collision detection — self/other-snake/head-on, scoring,
+  leveling/speed, input queueing including the queue-depth-drop fix,
+  best-score persistence rule) and DOM-facing behavior (screen
+  transitions between start/playing/menu/game-over, HUD updates, button
+  wiring) — not just the pure logic in isolation.
+- GitHub Actions runs lint, typecheck, automated tests, and build on every
+  pull request; all must pass, enforced as a required check before merge
+  (branch protection).
+
 *(more pending)*
 
 ### Non-Goals
