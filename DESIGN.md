@@ -260,7 +260,7 @@ reference point, not new decisions):
 - No monetization or ads.
 - No new gameplay features or modes beyond what exists today (e.g. no
   power-ups, obstacles, or difficulty settings) — consistent with
-  Motivation's "preserve gameplay in spirit."
+  Motivation's "preserve the game as-is in spirit."
 
 ## Design Overview
 
