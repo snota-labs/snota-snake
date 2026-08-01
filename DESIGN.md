@@ -226,7 +226,38 @@ be treated as regressions to avoid.
 
 ### Non-Goals
 
-*(pending)*
+**Already decided elsewhere in this doc** (consolidated here as a single
+reference point, not new decisions):
+
+- No SLAs, formal observability/monitoring, or engineering for real
+  concurrent traffic/scale — this is a hobby project on a personal site,
+  not a business-critical service (Motivation).
+- No "reusable template for others" work: no fork-setup docs, no LICENSE
+  file, no templating features (Motivation).
+- No accessibility investment beyond preserving what already exists today:
+  no live-region announcements, color-contrast audit,
+  `prefers-reduced-motion` support, or screen-reader testing of live game
+  state (Non-Functional: Accessibility).
+- No formal performance budget, profiling, or optimization work
+  (Non-Functional: Performance).
+- No CSP or other security headers, and no changes to deployment-layer
+  config (nginx, Docker) — this doc doesn't address that layer at all
+  (Non-Functional: Security).
+- No support for legacy browsers — evergreen only (Non-Functional:
+  Browser/device compatibility).
+
+**New exclusions:**
+
+- No online/networked multiplayer — two-player mode stays local,
+  same-device only, as it is today.
+- No user accounts, cloud save, or online leaderboards — best score stays
+  a single locally-stored (per-device) value.
+- No analytics or telemetry collection.
+- No internationalization/localization — UI text stays English-only.
+- No monetization or ads.
+- No new gameplay features or modes beyond what exists today (e.g. no
+  power-ups, obstacles, or difficulty settings) — consistent with
+  Motivation's "preserve gameplay in spirit."
 
 ## Design Overview
 
