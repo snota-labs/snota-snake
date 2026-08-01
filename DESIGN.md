@@ -229,9 +229,8 @@ be treated as regressions to avoid.
 **Already decided elsewhere in this doc** (consolidated here as a single
 reference point, not new decisions):
 
-- No SLAs, formal observability/monitoring, or engineering for real
-  concurrent traffic/scale — this is a hobby project on a personal site,
-  not a business-critical service (Motivation).
+- No SLA/real-traffic concerns — this is a hobby project on a personal
+  site, not a business-critical service (Motivation).
 - No "reusable template for others" work: no fork-setup docs, no LICENSE
   file, no templating features (Motivation).
 - No accessibility investment beyond preserving what already exists today:
@@ -248,6 +247,10 @@ reference point, not new decisions):
 
 **New exclusions:**
 
+- No formal observability/monitoring (error tracking, uptime checks,
+  logging pipelines) and no engineering for concurrent traffic/scale —
+  consistent with the hobby-project bar, but not something Motivation
+  actually spelled out itself.
 - No online/networked multiplayer — two-player mode stays local,
   same-device only, as it is today.
 - No user accounts, cloud save, or online leaderboards — best score stays
