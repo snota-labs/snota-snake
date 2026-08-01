@@ -188,7 +188,41 @@ be treated as regressions to avoid.
   (branch protection). (No lint tooling is configured in the repo today —
   choosing it is a Design decision.)
 
-*(more pending)*
+**Accessibility:**
+
+- Preserve, don't regress: existing aria-labels, `:focus-visible` styling,
+  and keyboard operability (native `<button>` elements throughout) must
+  survive the refactor unchanged. This is baseline maintenance of what's
+  already there, not new accessibility investment — no live-region
+  announcements, color-contrast audit, `prefers-reduced-motion` support, or
+  screen-reader testing of live game state are in scope.
+
+**Browser/device compatibility:**
+
+- Target latest evergreen browsers only: current Chrome, Safari (including
+  iOS Safari), Firefox, and Edge, on both desktop and mobile. No support
+  for legacy browser versions. This matches what the code already assumes
+  (Pointer Events, `matchMedia`, service workers) — it formalizes existing
+  practice rather than changing it.
+
+**Performance:**
+
+- Baseline expectation only: gameplay should feel smooth (no visible
+  stutter/jank) on typical phones and desktops. No formal performance
+  budget, profiling, or optimization work is planned — this is a small
+  canvas-based game, unlikely to have real performance problems at this
+  scale.
+
+**Security:**
+
+- No known-vulnerable dependencies (e.g. `npm audit` clean, or explicitly
+  accepted exceptions) and no user-supplied content is ever rendered
+  unsanitized. No other security work (CSP, other security headers, etc.)
+  is in scope — low value for a static client-side game with no backend,
+  accounts, or sensitive data beyond a locally-stored best score and input
+  preference, and headers would tie into nginx/deployment config, which
+  (per Motivation/Functional requirements) is deliberately left untouched
+  by this doc.
 
 ### Non-Goals
 
