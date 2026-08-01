@@ -220,9 +220,9 @@ be treated as regressions to avoid.
   unsanitized. No other security work (CSP, other security headers, etc.)
   is in scope — low value for a static client-side game with no backend,
   accounts, or sensitive data beyond a locally-stored best score and input
-  preference, and headers would tie into nginx/deployment config, which
-  (per Motivation/Functional requirements) is deliberately left untouched
-  by this doc.
+  preference. Deployment-layer config (nginx, Docker) isn't addressed by
+  this doc at all — that's a deliberate scope decision made here, not a
+  conclusion drawn from anything stated elsewhere.
 
 ### Non-Goals
 
