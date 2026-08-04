@@ -23,7 +23,15 @@ makes sense) follows this loop:
 **Subagents:** used for any non-trivial research, coding, or testing step,
 to keep the main conversation's context focused on the big picture. Repo
 must be committed before handing work to a subagent, so a subagent can't
-clobber uncommitted work.
+clobber uncommitted work — no exceptions, in either case below.
+
+- Non-coding tasks (research, review): use an agent type with no
+  Edit/Write access (e.g. `Explore`), so it's structurally incapable of
+  writing code, not just asked not to.
+- Coding tasks: use git worktree isolation, so the agent's changes land on
+  a disposable branch/worktree instead of our current branch. We inspect
+  the diff and decide what to keep, the same way we'd review a stranger's
+  PR.
 
 **Requirements section structure:** Functional requirements, Non-Functional
 requirements (informed by ISO-25010 characteristics), Non-Goals (YAGNI —
