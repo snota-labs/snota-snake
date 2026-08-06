@@ -272,7 +272,67 @@ reference point, not new decisions):
 
 ## Design Overview
 
-*(pending)*
+The rework decomposes `main.ts` around a **functional core / imperative
+shell** split: a pure `game-logic` module owns all state-transition logic
+(movement, wrap-around, collision, scoring, leveling, and the input-queue
+and best-score fixes) as `state -> state` functions with no DOM, canvas, or
+localStorage access, directly testable with plain data. Around that core
+sits a thin shell of layered modules — `render` (canvas), `dom`/`ui`
+(screen templates, HUD), `input` (keyboard/pointer/touch), `storage`
+(localStorage), `config` (centralized values) — wired together by a small
+orchestrator in place of today's single top-level script.
+
+State flows one way: input handlers and the game loop update a single
+state object via core functions, and each state-changing call site
+explicitly triggers `render(state)`/`updateHud(state)` afterward — a
+formalization of today's existing pattern, not a new one, chosen
+specifically to avoid the re-templating risk the visual-stability and
+accessibility requirements warn against. Canvas rendering itself becomes a
+pure function of state, producing a list of draw commands (cell
+positions/colors) that a thin, deliberately-untested executor paints onto
+the 2D context — this is what makes "the correct in-game effect," not just
+game state, directly unit-testable without a browser.
+
+Testing rides entirely on Vitest: pure-logic tests exercise the game-logic
+core directly, jsdom-based tests exercise DOM/HUD/screen-transition
+behavior, and the draw-command view-model closes the one gap jsdom
+structurally can't cover (canvas drawing) — all without a second test
+runner. Lint/format is Biome, a single tool and config appropriate to a
+single-maintainer hobby project. GitHub Actions runs lint, typecheck, test,
+and build as a required PR check.
+
+Branding text, theme colors (including the snake/food gameplay palette),
+PWA manifest fields, the localStorage key prefix, and the home-link target
+are centralized in one `config.ts` module, imported by both app code and
+`vite.config.ts`'s Node-side manifest config — closing both the verified
+`theme-color` drift between `index.html` and the PWA manifest, and the
+less-obvious `--red-player`/`--blue-player` vs. `snakePaint` color
+duplication. `index.html`'s static `<meta>`/`<title>` tags can't import
+that module directly; keeping them in sync is a documented manual
+convention (or a lightweight CI check), not new build machinery.
+`localStorage` access — including the required fix that a two-player
+round's combined score can never overwrite the single-player best score —
+lives behind a small typed `storage.ts` API instead of inline calls,
+making the overwrite guard a directly testable function and giving
+graceful failure handling (Safari private browsing, quota errors) one home
+instead of none.
+
+The DOM template itself — the ~75-line template-literal string in
+`main.ts` — stays in its current shape rather than being restructured into
+static HTML or a builder helper; nothing in Requirements demands that
+change, and the visual-stability requirement specifically names template
+restructuring as a risk to avoid. The shell's DOM/UI module takes
+ownership of that string and thereafter only mutates existing nodes (text,
+classes, `hidden`), never re-templating.
+
+Together, this addresses both correctness bugs (input-queue drop,
+best-score overwrite) as directly unit-tested core-logic/storage functions,
+satisfies the requirement to test pure logic *and* user-facing behavior,
+and avoids the forms of over-engineering the "solid hygiene, not
+enterprise rigor" bar warns against — no ECS, event bus, vDOM/signals
+library, Playwright, or markup-authoring rewrite — while still closing the
+one gap (canvas-effect testing) a purely minimal answer would have left
+open.
 
 ## Alternatives Considered
 
@@ -285,8 +345,8 @@ detail (that's Detailed Design).
 
 How `main.ts` splits into units, and what pattern governs the split.
 
-- **Functional core / imperative shell**: a pure `game-logic` module (state
-  + transition functions like `tick(state, inputs) -> state`,
+- **Functional core / imperative shell (Recommended)**: a pure `game-logic`
+  module (state + transition functions like `tick(state, inputs) -> state`,
   `queueDirection`, `wrap`, collision checks) that never touches the
   DOM/canvas/localStorage, plus a thin shell (rendering, DOM/HUD, input,
   persistence) that wires input → core → output.
@@ -329,7 +389,8 @@ How `main.ts` splits into units, and what pattern governs the split.
 How game state changes propagate to canvas rendering and DOM/HUD updates.
 
 - **Single mutable state object + explicit `render(state)` /
-  `updateHud(state)` calls after every state-changing action** (tick,
+  `updateHud(state)` calls after every state-changing action
+  (Recommended)** (tick,
   queueDirection, button clicks) — the current pattern, formalized into
   named functions instead of interleaved inline calls. (HUD/DOM updates
   already only run from these call sites today, not from the per-frame
@@ -377,7 +438,8 @@ specific question of how to test canvas-rendered gameplay, since jsdom does
 not implement canvas 2D drawing.
 
 - **Vitest, for both pure-logic unit tests and jsdom-based DOM/behavior
-  tests** (with or without a DOM query helper such as Testing Library) —
+  tests (Recommended)** (with or without a DOM query helper such as
+  Testing Library) —
   the clear choice for the unit-test half regardless of how the canvas
   question below is resolved: fast, native TS/ESM, reuses the existing
   Vite toolchain/config. (Jest and `node:test` are the realistic
@@ -406,7 +468,8 @@ not implement canvas 2D drawing.
       manual-screenshot visual verification already required elsewhere in
       this doc.
   - **(c) Restructure canvas rendering as a pure function returning
-    draw-command/view-model data** (e.g. a list of `{x, y, color}` cells)
+    draw-command/view-model data (Recommended)** (e.g. a list of
+    `{x, y, color}` cells)
     computed from state, with a thin, deliberately untested "execute these
     commands against the 2D context" shim as the only unverified part.
     - Pros: makes "what would be drawn" itself unit-testable, in plain
@@ -435,8 +498,8 @@ not implement canvas 2D drawing.
   coverage (`typescript-eslint`).
   - Cons: two tools, two configs, more setup/maintenance surface than a
     single-maintainer hobby project needs.
-- **Biome**: single fast tool (lint + format in one), minimal config, good
-  TS support.
+- **Biome (Recommended)**: single fast tool (lint + format in one), minimal
+  config, good TS support.
   - Cons: smaller plugin ecosystem, occasional TS-lint-rule coverage gaps
     vs. `typescript-eslint` (unlikely to matter for this codebase's needs).
 
@@ -457,10 +520,15 @@ snake's canvas body-fill color — the same "gameplay" and "chrome" colors
 some options below assume are unrelated are, in the current code, already
 required to match.
 
-- **Single `config.ts` module**, imported by both app code and
-  `vite.config.ts` (which runs in Node at build time and can import the
-  same TS module directly) for anything both consume, e.g. PWA manifest
-  fields.
+- **Single `config.ts` module (Recommended)**, imported by both app code
+  and `vite.config.ts` (which runs in Node at build time and can import
+  the same TS module directly) for anything both consume, e.g. PWA
+  manifest fields. Canvas code should import its player-identity colors
+  from this same module (rather than hardcoding them in `snakePaint`) to
+  close the `--red-player`/`--blue-player` duplication above too — the
+  more direct fix, since canvas paint code is already TS, versus routing
+  through `getComputedStyle` as the CSS-variables option below would
+  require.
   - Pros: one file, one typed source, closes the theme-color drift bug
     directly; matches how these values are already just plain
     strings/colors used from TS code today.
@@ -491,8 +559,8 @@ Where localStorage read/write (best score, input-mode override) and their
 guard logic — including the required fix that a two-player round's combined
 score must never overwrite the single-player best score — live as a module.
 
-- **Dedicated `storage.ts` with a small typed get/set API** (e.g.
-  `getBest()`, `setBestIfHigher(score, { twoPlayer })`), used by the
+- **Dedicated `storage.ts` with a small typed get/set API (Recommended)**
+  (e.g. `getBest()`, `setBestIfHigher(score, { twoPlayer })`), used by the
   game-logic/shell instead of inline `localStorage.getItem`/`setItem`
   calls.
   - Pros: the best-score-overwrite guard becomes a single, directly
@@ -524,8 +592,9 @@ to guard against, and axis 5's config-centralization options run into the
 fact that static `index.html` markup can't `import` a config module the way
 JS-built markup can.
 
-- **Keep the current shape: one large template-literal string**, assigned
-  to `#app`'s `innerHTML` at startup, with JS thereafter only toggling
+- **Keep the current shape: one large template-literal string
+  (Recommended)**, assigned to `#app`'s `innerHTML` at startup, with JS
+  thereafter only toggling
   attributes/classes/text on the resulting nodes (never re-assigning
   `innerHTML` again after the initial build).
   - Pros: smallest diff from today; the exact markup that's already been
