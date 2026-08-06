@@ -276,7 +276,200 @@ reference point, not new decisions):
 
 ## Alternatives Considered
 
-*(pending)*
+This rework's design decomposes into several largely-independent axes. Each
+is listed below with its realistic options and trade-offs, at a level meant
+to let an expert pick the shape of the system — not full implementation
+detail (that's Detailed Design).
+
+### 1. Module/architecture decomposition
+
+How `main.ts` splits into units, and what pattern governs the split.
+
+- **Functional core / imperative shell**: a pure `game-logic` module (state
+  + transition functions like `tick(state, inputs) -> state`,
+  `queueDirection`, `wrap`, collision checks) that never touches the
+  DOM/canvas/localStorage, plus a thin shell (rendering, DOM/HUD, input,
+  persistence) that wires input → core → output.
+  - Pros: core state-transition logic is trivially unit-testable with plain
+    data and no mocking; matches the fact that the two bugs this rework
+    must fix (input-queue-depth drop, best-score overwrite) are both
+    pure-logic bugs; low ceremony.
+  - Cons: requires discipline to keep DOM/localStorage access out of the
+    core as the shell is built.
+- **Layered modules, no strict purity discipline** (e.g. `state.ts`,
+  `render.ts`, `dom.ts`, `input.ts`, `config.ts`, `storage.ts`, plus an
+  orchestrator): separates concerns by file without formally enforcing that
+  any one of them is pure.
+  - Pros: least conceptual overhead; closest in spirit to the current code
+    style.
+  - Cons: looser boundaries can regress back into a mixed file over time
+    without a stated purity rule to catch drift.
+- **MVU/reducer + event bus** (single `dispatch(event)` → reducer → new
+  state → subscribers re-render).
+  - Pros: single state-transition entry point; natural fit for
+    screen-transition tests.
+  - Cons: adds an abstraction (event types, subscriptions) disproportionate
+    to a ~600-line game with a handful of state-changing actions.
+- **Class-based OOP** (`Game`, `Snake`, `Renderer` classes).
+  - Pros: familiar OOP shape.
+  - Cons: mutable instance state is harder to unit-test in isolation than
+    plain functions/data; a bigger stylistic departure from the current
+    all-functions codebase than any other option here.
+- **ECS (entity-component-system)**.
+  - Pros: none material at this scale.
+  - Cons: built for many heterogeneous entities/systems; two snakes and one
+    food cell don't need it — over-engineering for this project's size.
+
+### 2. State management / game loop
+
+How game state changes propagate to canvas rendering and DOM/HUD updates.
+
+- **Single mutable state object + explicit `render(state)` /
+  `updateHud(state)` calls after every state-changing action** (tick,
+  queueDirection, button clicks) — the current pattern, formalized into
+  named functions instead of interleaved inline calls; HUD/DOM updates
+  decoupled from the `rAF` tick cadence (they don't need to run every
+  frame, only canvas redraw does).
+  - Pros: minimal behavior-change risk relative to today; removes the "did
+    I remember to call updateHud here" bug class by naming and centralizing
+    the call; keeps the existing DOM node structure intact, which protects
+    the visual-stability requirement.
+  - Cons: each state-changing call site still needs to remember to trigger
+    render — mitigated, not eliminated, by naming it clearly.
+- **Full re-render on every state change** (re-run the DOM template /
+  vDOM-style diff).
+  - Pros: one rendering code path, nothing to forget.
+  - Cons: re-templating risks exactly the unintentional layout change the
+    visual-stability requirement warns against; overkill for a HUD with a
+    handful of text nodes.
+- **Signals / fine-grained reactive bindings** (small library or
+  hand-rolled).
+  - Pros: declarative state→DOM bindings reduce boilerplate.
+  - Cons: introduces a new dependency/concept for marginal benefit at this
+    scale.
+- **Pub-sub/event bus between input, tick, and view** (state changes notify
+  subscribers).
+  - Pros: decouples input source from game logic.
+  - Cons: unnecessary indirection when there are only a handful of
+    state-changing actions and module separation already isolates input.
+
+### 3. Testing stack
+
+Framework/approach for both pure-logic unit tests and user-facing behavior
+tests (screen transitions, HUD updates, interactions) — including the
+specific question of how to test canvas-rendered gameplay, since jsdom does
+not implement canvas 2D drawing.
+
+- **Vitest, for both pure-logic unit tests and jsdom-based DOM/behavior
+  tests** (with or without a DOM query helper such as Testing Library) —
+  the near-unanimous choice for the unit-test half regardless of how the
+  canvas question below is resolved: fast, native TS/ESM, reuses the
+  existing Vite toolchain/config.
+- **How to close the canvas-testability gap** (jsdom can't meaningfully
+  execute canvas 2D drawing) — three realistic strategies:
+  - **(a) Treat state as a proxy for "in-game effect," test state
+    transitions only.** Canvas drawing is already a pure function of state
+    (true of the current `draw()`), so asserting on snake-body
+    arrays/scores/collisions after an action is a reliable proxy for what
+    would be drawn.
+    - Pros: zero new tooling or architecture change; fastest to land.
+    - Cons: doesn't literally verify canvas output; a bug purely inside
+      `draw()`'s own logic (not state) could slip through.
+  - **(b) Add a small number of Playwright e2e/component smoke tests**
+    (real browser) for key flows (start → play → collide → game over →
+    best-score persisted), alongside Vitest for everything else.
+    - Pros: real browser, real canvas, real events — the only option that
+      can catch an actual Canvas-API misuse or browser-specific rendering
+      bug.
+    - Cons: slower, heavier CI, a second test runner/infrastructure to
+      maintain — arguably the more "enterprise" choice the project's
+      hobby-hygiene bar is meant to avoid; also overlaps somewhat with the
+      manual-screenshot visual verification already required elsewhere in
+      this doc.
+  - **(c) Restructure canvas rendering as a pure function returning
+    draw-command/view-model data** (e.g. a list of `{x, y, color}` cells)
+    computed from state, with a thin, deliberately untested "execute these
+    commands against the 2D context" shim as the only unverified part.
+    - Pros: makes "what would be drawn" itself unit-testable, in plain
+      Vitest, without any real canvas or browser; directly satisfies the
+      requirement's literal wording ("player interactions producing the
+      correct in-game effect") rather than relying on a proxy argument;
+      a natural extension of the state/game-loop pattern above.
+    - Cons: a small refactor of the render layer beyond what's otherwise
+      needed; the "execute commands" shim itself stays untested (accepted,
+      since it has no branching logic of its own).
+  - Other variants considered and treated as dominated by (a)/(b)/(c), not
+    listed as separate options: a node-canvas/Cairo polyfill for jsdom
+    (real 2D context in Node — adds a native-binding dependency for
+    fidelity that (c) gets more cheaply from pure data); mocking
+    `CanvasRenderingContext2D` and asserting on the sequence of draw calls
+    it received (weaker guarantee than (c) for similar effort, and couples
+    tests to drawing implementation details); canvas snapshot/`toDataURL`
+    pixel-diff comparison (needs a real browser or node-canvas anyway, and
+    is flaky across environments/font rendering — poor fit for this
+    project's effort budget).
+
+### 4. Lint/format tooling
+
+- **ESLint + Prettier**: most mature, largest plugin ecosystem, most rule
+  coverage (`typescript-eslint`).
+  - Cons: two tools, two configs, more setup/maintenance surface than a
+    single-maintainer hobby project needs.
+- **Biome**: single fast tool (lint + format in one), minimal config, good
+  TS support.
+  - Cons: smaller plugin ecosystem, occasional TS-lint-rule coverage gaps
+    vs. `typescript-eslint` (unlikely to matter for this codebase's needs).
+
+### 5. Config centralization
+
+Where branding text, theme colors, PWA manifest fields, the localStorage key
+prefix, and the home-link target each live as a single source of truth.
+There's a live, verified instance of the underlying problem today:
+`index.html`'s `<meta theme-color>` is `#111827` while `vite.config.ts`'s PWA
+manifest `theme_color` is `#101318` — the same value, already drifted apart
+because it's duplicated instead of centralized.
+
+- **Single `config.ts` module**, imported by both app code and
+  `vite.config.ts` (which runs in Node at build time and can import the
+  same TS module directly) for anything both consume, e.g. PWA manifest
+  fields.
+  - Pros: one file, one typed source, closes the theme-color drift bug
+    directly; matches how these values are already just plain
+    strings/colors used from TS code today.
+  - Cons: `index.html`'s own `<meta>` tags (title, theme-color) are static
+    HTML, not TS — they can't `import` the config module directly, so
+    keeping them in sync needs either a documented manual-sync convention,
+    a small Vite HTML-transform/injection step, or a CI check that greps
+    for drift between the two.
+- **CSS custom properties for theme colors**, referenced by both
+  `styles.css` and canvas fill code (via `getComputedStyle`).
+  - Pros: idiomatic for CSS-consumed values.
+  - Cons: canvas gameplay colors (snake/food palette) are a separate
+    concern from theme "chrome" colors and don't naturally belong in CSS;
+    adds a second config mechanism (CSS vars + TS module) instead of one.
+
+### 6. Persistence/storage module boundary
+
+Where localStorage read/write (best score, input-mode override) and their
+guard logic — including the required fix that a two-player round's combined
+score must never overwrite the single-player best score — live as a module.
+
+- **Dedicated `storage.ts` with a small typed get/set API** (e.g.
+  `getBest()`, `setBestIfHigher(score, { twoPlayer })`), used by the
+  game-logic/shell instead of inline `localStorage.getItem`/`setItem`
+  calls.
+  - Pros: the best-score-overwrite guard becomes a single, directly
+    unit-testable function instead of logic embedded inline in a tick/game
+    loop; one place to apply the shared key-prefix from config.
+  - Cons: one more small module for what's currently a couple of inline
+    calls.
+- **Inline localStorage calls within whichever module needs them** (the
+  current shape, just relocated alongside the relevant logic/shell code).
+  - Pros: no extra module/indirection for a genuinely small amount of
+    persistence logic.
+  - Cons: the overwrite-guard logic ends up embedded in game-loop or
+    UI-shell code rather than isolated, making it harder to unit-test in
+    isolation and easier to accidentally regress during future edits.
 
 ## Detailed Design
 
