@@ -272,363 +272,365 @@ reference point, not new decisions):
 
 ## Design Overview
 
-The rework decomposes `main.ts` around a **functional core / imperative
-shell** split: a pure `game-logic` module owns all state-transition logic
-(movement, wrap-around, collision, scoring, leveling, and the input-queue
-and best-score fixes) as `state -> state` functions with no DOM, canvas, or
-localStorage access, directly testable with plain data. Around that core
-sits a thin shell of layered modules — `render` (canvas), `dom`/`ui`
-(screen templates, HUD), `input` (keyboard/pointer/touch), `storage`
-(localStorage), `config` (centralized values) — wired together by a small
-orchestrator in place of today's single top-level script.
+### Architecture at a glance
 
-State flows one way: input handlers and the game loop update a single
-state object via core functions, and each state-changing call site
-explicitly triggers `render(state)`/`updateHud(state)` afterward — a
-formalization of today's existing pattern, not a new one, chosen
-specifically to avoid the re-templating risk the visual-stability and
-accessibility requirements warn against. Canvas rendering itself becomes a
-pure function of state, producing a list of draw commands (cell
-positions/colors) that a thin, deliberately-untested executor paints onto
-the 2D context — this is what makes "the correct in-game effect," not just
-game state, directly unit-testable without a browser.
+`main.ts` shrinks to a thin **orchestrator** that wires together five
+single-purpose modules. Game rules live in one **pure** module with no
+knowledge of the DOM, canvas, or storage; everything that actually touches
+the browser (rendering, DOM/HUD, input, persistence) lives in a thin shell
+around that core. This split — **functional core / imperative shell** — is
+what makes both kinds of testing the Requirements demand possible: the
+core's rules are unit-tested directly with plain data, and each
+browser-facing piece of the shell is small and single-purpose enough to
+test in isolation.
 
-Testing rides entirely on Vitest: pure-logic tests exercise the game-logic
-core directly, jsdom-based tests exercise DOM/HUD/screen-transition
-behavior, and the draw-command view-model closes the one gap jsdom
-structurally can't cover (canvas drawing) — all without a second test
-runner. Lint/format is Biome, a single tool and config appropriate to a
-single-maintainer hobby project. GitHub Actions runs lint, typecheck, test,
-and build as a required PR check.
+```mermaid
+flowchart LR
+    subgraph Input
+        KB[Keyboard]
+        PT[Pointer / touch / swipe]
+        BTN[Turn / menu buttons]
+    end
 
-Branding text, theme colors (including the snake/food gameplay palette),
-PWA manifest fields, the localStorage key prefix, and the home-link target
-are centralized in one `config.ts` module, imported by both app code and
-`vite.config.ts`'s Node-side manifest config — closing both the verified
-`theme-color` drift between `index.html` and the PWA manifest, and the
-less-obvious `--red-player`/`--blue-player` vs. `snakePaint` color
-duplication. `index.html`'s static `<meta>`/`<title>` tags can't import
-that module directly; keeping them in sync is a documented manual
-convention (or a lightweight CI check), not new build machinery.
-`localStorage` access — including the required fix that a two-player
-round's combined score can never overwrite the single-player best score —
-lives behind a small typed `storage.ts` API instead of inline calls,
-making the overwrite guard a directly testable function and giving
-graceful failure handling (Safari private browsing, quota errors) one home
-instead of none.
+    KB --> input[input.ts]
+    PT --> input
+    BTN --> input
 
-The DOM template itself — the ~75-line template-literal string in
-`main.ts` — stays in its current shape rather than being restructured into
-static HTML or a builder helper; nothing in Requirements demands that
-change, and the visual-stability requirement specifically names template
-restructuring as a risk to avoid. The shell's DOM/UI module takes
-ownership of that string and thereafter only mutates existing nodes (text,
-classes, `hidden`), never re-templating.
+    input -->|direction / turn commands| main[main.ts<br/>orchestrator]
+    main -->|state, commands| core[game-logic.ts<br/>pure core]
+    core -->|new state| main
 
-Together, this addresses both correctness bugs (input-queue drop,
-best-score overwrite) as directly unit-tested core-logic/storage functions,
-satisfies the requirement to test pure logic *and* user-facing behavior,
-and avoids the forms of over-engineering the "solid hygiene, not
-enterprise rigor" bar warns against — no ECS, event bus, vDOM/signals
-library, Playwright, or markup-authoring rewrite — while still closing the
-one gap (canvas-effect testing) a purely minimal answer would have left
-open.
+    main -->|state| render[render.ts]
+    render -->|draw commands| canvas[(canvas)]
+
+    main -->|state| dom[dom.ts]
+    dom -->|text / classes / hidden| screen[(HUD, screens, overlay)]
+
+    main <-->|best score, input-mode| storage[storage.ts]
+    storage <--> ls[(localStorage)]
+
+    config[config.ts] -.-> core
+    config -.-> render
+    config -.-> dom
+    config -.-> storage
+    config -.->|manifest fields| vite[vite.config.ts]
+```
+
+**Pros:** the two required bug fixes (input-queue drop, best-score
+overwrite) are both pure-logic bugs, so they land as core/storage unit
+tests with no mocking; module boundaries map directly onto the
+Testability requirement's two buckets (pure logic, user-facing behavior);
+low conceptual overhead for a ~600-line game.
+**Cons:** today's `tick()` mutates snake/state objects in place
+(`body.unshift`/`body.pop`); making it a true `state -> state` function
+means reworking that update logic, not just relocating side effects — a
+real, bounded one-time cost.
+**Rejected alternatives:** layered-modules-without-purity, MVU/event-bus,
+class-based OOP, ECS — see [Alternatives Considered §1](#1-modulearchitecture-decomposition).
+
+| Module | Owns | Does not own |
+|---|---|---|
+| `game-logic.ts` | State shape, `tick`, `queueDirection`, `wrap`, collision detection, scoring/leveling, round/match bookkeeping | DOM, canvas, `localStorage` |
+| `render.ts` | Deriving what to draw from state; a thin executor that paints those commands to the 2D context | Game rules |
+| `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
+| `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
+| `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
+| `config.ts` | Branding text, theme + gameplay colors, PWA manifest fields, storage key prefix, home-link target | Any logic |
+| `main.ts` | Wiring the above: initial state, the `rAF` loop, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
+
+### State & render flow
+
+State changes one way, on demand — not every animation frame. The `rAF`
+loop only calls `tick()` when `currentStepMs` has elapsed; input handlers
+call `queueDirection()` immediately. After *any* state-changing call, the
+orchestrator explicitly re-renders and re-derives the HUD — this is a
+formalization of what `main.ts` already does today, not new behavior.
+
+```mermaid
+sequenceDiagram
+    participant U as Player input
+    participant IN as input.ts
+    participant M as main.ts
+    participant GL as game-logic.ts (pure)
+    participant R as render.ts
+    participant D as dom.ts
+
+    U->>IN: keydown / pointer / tap
+    IN->>M: queueDirection(player, dir)
+    M->>GL: queueDirection(state, player, dir)
+    GL-->>M: new state
+    Note over M: rAF loop, every currentStepMs
+    M->>GL: tick(state)
+    GL-->>M: new state (moved, scored, collided?)
+    M->>R: computeDrawCommands(state)
+    R-->>M: DrawCommand[]
+    M->>R: paint(ctx, commands)
+    M->>D: updateHud(state) / renderScreen(state)
+```
+
+Two decisions shape this flow — illustrated below with illustrative
+(non-binding) contracts, at the shape Detailed Design will refine:
+
+**1. Explicit `render`/`updateHud` calls, not full re-render.**
+```ts
+function tick(state: GameState): GameState;
+function queueDirection(state: GameState, player: PlayerIndex, dir: Direction): GameState;
+// after any state-changing call:
+render(state);      // canvas
+updateHud(state);   // DOM text/classes/hidden — existing nodes only, never re-templated
+```
+**Pros:** keeps the existing DOM node structure intact, protecting both
+visual-stability and accessibility (focus continuity); minimal
+behavior-change risk vs. today.
+**Cons:** each state-changing call site still needs to remember to
+trigger render/HUD update — mitigated, not eliminated, by naming it
+clearly.
+**Rejected alternatives:** naive re-templating (destroys/recreates DOM
+nodes → layout and focus-loss risk), a vDOM/diffing library, signals,
+pub-sub — see [§2](#2-state-management--game-loop).
+
+**2. Canvas rendering as a pure function of state.**
+```ts
+type DrawCommand = { x: number; y: number; fill: string; glow: string };
+function computeDrawCommands(state: GameState): DrawCommand[];       // unit-tested
+function paint(ctx: CanvasRenderingContext2D, cmds: DrawCommand[]): void; // untested executor, no branching
+```
+**Pros:** makes "what would be drawn" — the literal "correct in-game
+effect" the Testability requirement asks for — unit-testable in plain
+Vitest, with no browser or real canvas.
+**Cons:** a small refactor of the render layer beyond what's otherwise
+needed.
+**Rejected alternatives:** testing state only (proxy, doesn't cover
+draw-derivation bugs), Playwright browser tests (disproportionate,
+overlaps with required manual screenshots) — see
+[§3](#3-testing-stack).
+
+### Testing strategy
+
+| What | How | Tool |
+|---|---|---|
+| Game rules (movement, collision, scoring, leveling, the two required bug fixes) | Unit tests on `game-logic.ts` | Vitest |
+| "What would be drawn" (canvas-driven in-game effect) | Unit tests on `render.ts`'s `computeDrawCommands` | Vitest |
+| Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
+| Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against `dom.ts`/`input.ts` | Vitest + jsdom |
+| Visual layout (spacing, alignment, mobile/tablet polish) | Manual before/after screenshot comparison (per Requirements) | Manual |
+
+No test runner touches a real browser or canvas — everything above is
+achievable because the architecture keeps rendering and DOM updates as
+pure derivations of state, so tests supply state and assert on output.
+
+### Cross-cutting concerns
+
+**Config centralization.** One `config.ts` module — branding text, theme
+colors (including the snake/food gameplay palette), PWA manifest fields,
+the `localStorage` key prefix, the home-link target — imported by both app
+code and `vite.config.ts`'s Node-side manifest config. This closes two
+live, verified duplication bugs: `index.html`'s `<meta theme-color>`
+(`#111827`) already disagrees with the PWA manifest's `theme_color`
+(`#101318`), and `styles.css`'s `--red-player`/`--blue-player` already
+duplicate `main.ts`'s `snakePaint` literals (`#e11d48`/`#2563eb`) — canvas
+code should import those colors from `config.ts` instead of hardcoding
+them. **Con:** `index.html`'s own static `<meta>`/`<title>` tags can't
+`import` a TS module, so keeping them in sync needs a documented
+convention or a lightweight CI check, not new build machinery. Rejected:
+CSS custom properties as the single mechanism — see
+[§5](#5-config-centralization).
+
+**Persistence boundary.** A small typed `storage.ts` API (e.g. `getBest()`,
+`setBestIfHigher(score, opts)`) replaces inline `localStorage` calls. This
+makes the required best-score-overwrite guard a single, directly
+unit-tested function, and gives `localStorage` access-failure handling
+(Safari private browsing, quota errors — unhandled today) one home instead
+of none. Rejected: inline calls scattered across modules — see
+[§6](#6-persistencestorage-module-boundary).
+
+**DOM template ownership.** The ~75-line template-literal string in
+`main.ts` stays in its current shape; `dom.ts` takes ownership of it and
+thereafter only toggles existing nodes (text/classes/`hidden`), never
+re-templating. No Requirement demands restructuring it, and the
+visual-stability requirement specifically names that restructuring as a
+risk to avoid. Rejected: moving markup into static `index.html`, a
+DOM-builder helper — see [§7](#7-dom-template-authoringownership).
+
+**Lint/format & CI.** Biome (single tool, single config) plus a GitHub
+Actions workflow running lint, typecheck, test, and build as a required PR
+check. Rejected: ESLint + Prettier — see
+[§4](#4-lintformat-tooling).
 
 ## Alternatives Considered
 
-This rework's design decomposes into several largely-independent axes. Each
-is listed below with its realistic options and trade-offs, at a level meant
-to let an expert pick the shape of the system — not full implementation
-detail (that's Detailed Design).
+This rework's design decomposes into several largely-independent axes. For
+each, the selected option is named with a pointer back to where it's
+described in the Design Overview (no need to duplicate that description
+here); every option that was *not* selected is kept with a short
+description and an explicit reason it was rejected. These stay in the doc
+deliberately — future work on this codebase should treat them as
+already-considered-and-discarded, not fresh ideas to revisit without new
+information.
 
 ### 1. Module/architecture decomposition
 
 How `main.ts` splits into units, and what pattern governs the split.
 
-- **Functional core / imperative shell (Recommended)**: a pure `game-logic`
-  module (state + transition functions like `tick(state, inputs) -> state`,
-  `queueDirection`, `wrap`, collision checks) that never touches the
-  DOM/canvas/localStorage, plus a thin shell (rendering, DOM/HUD, input,
-  persistence) that wires input → core → output.
-  - Pros: core state-transition logic is trivially unit-testable with plain
-    data and no mocking; matches the fact that the two bugs this rework
-    must fix (input-queue-depth drop, best-score overwrite) are both
-    pure-logic bugs; low ceremony.
-  - Cons: requires discipline to keep DOM/localStorage access out of the
-    core as the shell is built; today's `tick()` mutates snake/state
-    objects in place (e.g. `body.unshift`/`body.pop`), so making it a true
-    `state -> state` pure function means reworking that update logic
-    itself, not just relocating side effects — a bigger lift than it may
-    look like next to "layered modules" below.
+- **Selected: functional core / imperative shell.** See [Design
+  Overview](#architecture-at-a-glance).
 - **Layered modules, no strict purity discipline** (e.g. `state.ts`,
   `render.ts`, `dom.ts`, `input.ts`, `config.ts`, `storage.ts`, plus an
-  orchestrator): separates concerns by file without formally enforcing that
-  any one of them is pure.
-  - Pros: least conceptual overhead; closest in spirit to the current code
-    style.
-  - Cons: looser boundaries can regress back into a mixed file over time
-    without a stated purity rule to catch drift.
+  orchestrator) — separates concerns by file without formally enforcing
+  that any one of them is pure.
+  *Why not chosen:* lower ceremony, but doesn't enforce the purity
+  boundary that makes the two required bug fixes permanently,
+  structurally unit-testable — looser boundaries can regress back into a
+  mixed file over time, the exact problem this rework exists to fix.
 - **MVU/reducer + event bus** (single `dispatch(event)` → reducer → new
   state → subscribers re-render).
-  - Pros: single state-transition entry point; natural fit for
-    screen-transition tests.
-  - Cons: adds an abstraction (event types, subscriptions) disproportionate
-    to a ~600-line game with a handful of state-changing actions.
+  *Why not chosen:* the event-type/subscription machinery is
+  disproportionate to a ~600-line game with a handful of state-changing
+  actions; the functional core gets the same testability more simply.
 - **Class-based OOP** (`Game`, `Snake`, `Renderer` classes).
-  - Pros: familiar OOP shape.
-  - Cons: mutable instance state is harder to unit-test in isolation than
-    plain functions/data; a bigger stylistic departure from the current
-    all-functions codebase than any other option here.
-- **ECS (entity-component-system)**.
-  - Pros: none material at this scale.
-  - Cons: built for many heterogeneous entities/systems; two snakes and one
-    food cell don't need it — over-engineering for this project's size.
+  *Why not chosen:* mutable instance state is harder to unit-test in
+  isolation than plain functions/data, and it's the largest stylistic
+  departure from the current all-functions codebase of any option here,
+  for no corresponding benefit.
+- **ECS (entity-component-system).**
+  *Why not chosen:* built for many heterogeneous entities/systems; two
+  snakes and one food cell don't need it — over-engineering against
+  Motivation's "hygiene, not rigor" bar.
 
 ### 2. State management / game loop
 
 How game state changes propagate to canvas rendering and DOM/HUD updates.
 
-- **Single mutable state object + explicit `render(state)` /
-  `updateHud(state)` calls after every state-changing action
-  (Recommended)** (tick,
-  queueDirection, button clicks) — the current pattern, formalized into
-  named functions instead of interleaved inline calls. (HUD/DOM updates
-  already only run from these call sites today, not from the per-frame
-  `draw()`/`loop()` path — this option keeps that shape, it doesn't change
-  it.)
-  - Pros: minimal behavior-change risk relative to today; removes the "did
-    I remember to call updateHud here" bug class by naming and centralizing
-    the call; keeps the existing DOM node structure intact, which protects
-    the visual-stability requirement.
-  - Cons: each state-changing call site still needs to remember to trigger
-    render — mitigated, not eliminated, by naming it clearly.
+- **Selected: single mutable state + explicit `render`/`updateHud`
+  calls.** See [Design Overview](#state--render-flow).
 - **Full re-render via naive re-templating** (re-run the `innerHTML`
   template string on every state change, recreating every DOM node).
-  - Pros: one rendering code path, nothing to forget.
-  - Cons: re-templating risks exactly the unintentional layout change the
-    visual-stability requirement warns against; destroying and recreating
-    interactive elements (buttons, the input-mode toggle) on every update
-    would break keyboard-focus continuity, conflicting with the
-    Accessibility requirement to preserve existing keyboard operability;
-    overkill for a HUD with a handful of text nodes.
+  *Why not chosen:* recreating DOM nodes risks the unintentional layout
+  change the visual-stability requirement warns against, and destroys
+  and recreates interactive elements on every update, breaking
+  keyboard-focus continuity — conflicts with the Accessibility
+  requirement.
 - **Full re-render via a vDOM/diffing library** (e.g. Preact, lit-html —
-  reconciles and patches only changed nodes instead of recreating them).
-  - Pros: avoids naive re-templating's focus-loss/layout-churn risk by
-    preserving element identity across updates; one rendering code path.
-  - Cons: a new rendering-library dependency and mental model, for a
-    project whose entire current UI is a handful of text nodes and a
-    couple of `hidden`/class toggles — disproportionate to this project's
-    size.
+  patches only changed nodes instead of recreating them).
+  *Why not chosen:* avoids the naive option's focus-loss risk, but adds a
+  new rendering-library dependency and mental model for a UI that's a
+  handful of text nodes and class toggles — disproportionate to this
+  project's size.
 - **Signals / fine-grained reactive bindings** (small library or
   hand-rolled).
-  - Pros: declarative state→DOM bindings reduce boilerplate.
-  - Cons: introduces a new dependency/concept for marginal benefit at this
-    scale.
-- **Pub-sub/event bus between input, tick, and view** (state changes notify
-  subscribers).
-  - Pros: decouples input source from game logic.
-  - Cons: unnecessary indirection when there are only a handful of
-    state-changing actions and module separation already isolates input.
+  *Why not chosen:* new dependency/concept for marginal benefit at this
+  scale.
+- **Pub-sub/event bus between input, tick, and view.**
+  *Why not chosen:* unnecessary indirection when there are only a
+  handful of state-changing actions and module separation (axis 1)
+  already isolates input from game logic.
 
 ### 3. Testing stack
 
 Framework/approach for both pure-logic unit tests and user-facing behavior
-tests (screen transitions, HUD updates, interactions) — including the
-specific question of how to test canvas-rendered gameplay, since jsdom does
+tests, including how to test canvas-rendered gameplay, since jsdom does
 not implement canvas 2D drawing.
 
-- **Vitest, for both pure-logic unit tests and jsdom-based DOM/behavior
-  tests (Recommended)** (with or without a DOM query helper such as
-  Testing Library) —
-  the clear choice for the unit-test half regardless of how the canvas
-  question below is resolved: fast, native TS/ESM, reuses the existing
-  Vite toolchain/config. (Jest and `node:test` are the realistic
-  alternatives; both work but neither shares Vite's config/transform
-  pipeline the way Vitest does, so there's no material reason to add a
-  second build/config path just for tests.)
-- **How to close the canvas-testability gap** (jsdom can't meaningfully
-  execute canvas 2D drawing) — three realistic strategies:
-  - **(a) Treat state as a proxy for "in-game effect," test state
-    transitions only.** Canvas drawing is already a pure function of state
-    (true of the current `draw()`), so asserting on snake-body
-    arrays/scores/collisions after an action is a reliable proxy for what
-    would be drawn.
-    - Pros: zero new tooling or architecture change; fastest to land.
-    - Cons: doesn't literally verify canvas output; a bug purely inside
-      `draw()`'s own logic (not state) could slip through.
-  - **(b) Add a small number of Playwright e2e/component smoke tests**
-    (real browser) for key flows (start → play → collide → game over →
-    best-score persisted), alongside Vitest for everything else.
-    - Pros: real browser, real canvas, real events — the only option that
-      can catch an actual Canvas-API misuse or browser-specific rendering
-      bug.
-    - Cons: slower, heavier CI, a second test runner/infrastructure to
-      maintain — arguably the more "enterprise" choice the project's
-      hobby-hygiene bar is meant to avoid; also overlaps somewhat with the
-      manual-screenshot visual verification already required elsewhere in
-      this doc.
-  - **(c) Restructure canvas rendering as a pure function returning
-    draw-command/view-model data (Recommended)** (e.g. a list of
-    `{x, y, color}` cells)
-    computed from state, with a thin, deliberately untested "execute these
-    commands against the 2D context" shim as the only unverified part.
-    - Pros: makes "what would be drawn" itself unit-testable, in plain
-      Vitest, without any real canvas or browser; closes the specific gap
-      (a) leaves open — a bug purely inside draw-command derivation, as
-      opposed to game state itself — since (a)'s state assertions already
-      cover state-level "in-game effect" just as directly; a natural
-      extension of the state/game-loop pattern above.
-    - Cons: a small refactor of the render layer beyond what's otherwise
-      needed; the "execute commands" shim itself stays untested (accepted,
-      since it has no branching logic of its own).
-  - Other variants considered and treated as dominated by (a)/(b)/(c), not
-    listed as separate options: a node-canvas/Cairo polyfill for jsdom
-    (real 2D context in Node — adds a native-binding dependency for
-    fidelity that (c) gets more cheaply from pure data); mocking
-    `CanvasRenderingContext2D` and asserting on the sequence of draw calls
-    it received (weaker guarantee than (c) for similar effort, and couples
-    tests to drawing implementation details); canvas snapshot/`toDataURL`
-    pixel-diff comparison (needs a real browser or node-canvas anyway, and
-    is flaky across environments/font rendering — poor fit for this
-    project's effort budget).
+- **Selected: Vitest for everything; canvas-testability closed via a pure
+  draw-command view model.** See [Design Overview](#state--render-flow)
+  and [Testing strategy](#testing-strategy).
+- **Jest or `node:test`** as the general unit/DOM-test runner instead of
+  Vitest.
+  *Why not chosen:* both work, but neither shares Vite's config/transform
+  pipeline the way Vitest does — no material reason to add a second
+  build/config path just for tests.
+- **(a) Canvas-testability via state-only proxy testing** (assert on
+  snake-body/score/collision state after an action, treating canvas
+  drawing as an unverified pure function of that state).
+  *Why not chosen:* doesn't literally verify canvas output — the
+  Testability requirement explicitly asks for coverage of "player
+  interactions producing the correct in-game effect... not just the pure
+  logic in isolation"; a bug purely inside draw-derivation (not state)
+  could slip through untested.
+- **(b) Canvas-testability via Playwright smoke tests** (a handful of
+  real-browser e2e tests for key flows, alongside Vitest for everything
+  else).
+  *Why not chosen:* real fidelity, but a second test runner and heavier
+  CI is disproportionate to the "not enterprise-grade" bar, and overlaps
+  with the manual-screenshot check the visual-stability requirement
+  already mandates. A plausible future addition if a real gap surfaces
+  later — not needed to satisfy this doc's Testability requirement now.
+- **node-canvas/Cairo polyfill for jsdom, mocking `CanvasRenderingContext2D`
+  and asserting on draw-call sequences, or canvas snapshot/`toDataURL`
+  pixel-diffing** (three narrower variants of the canvas-testing
+  question).
+  *Why not chosen:* each is dominated by the selected draw-command
+  approach — same or weaker fidelity for equal or greater cost (a
+  native-binding dependency, brittle coupling to drawing implementation
+  details, or environment-dependent flakiness, respectively).
 
 ### 4. Lint/format tooling
 
-- **ESLint + Prettier**: most mature, largest plugin ecosystem, most rule
-  coverage (`typescript-eslint`).
-  - Cons: two tools, two configs, more setup/maintenance surface than a
-    single-maintainer hobby project needs.
-- **Biome (Recommended)**: single fast tool (lint + format in one), minimal
-  config, good TS support.
-  - Cons: smaller plugin ecosystem, occasional TS-lint-rule coverage gaps
-    vs. `typescript-eslint` (unlikely to matter for this codebase's needs).
+- **Selected: Biome.** See [Design Overview](#cross-cutting-concerns).
+- **ESLint + Prettier.**
+  *Why not chosen:* two tools and two configs is more setup and
+  maintenance surface than a single-maintainer hobby project needs,
+  without a corresponding need for the larger plugin ecosystem or rule
+  coverage that justifies it elsewhere.
 
 ### 5. Config centralization
 
-Where branding text, theme colors, PWA manifest fields, the localStorage key
-prefix, and the home-link target each live as a single source of truth.
-There's a live, verified instance of the underlying problem today:
-`index.html`'s `<meta theme-color>` is `#111827` while `vite.config.ts`'s PWA
-manifest `theme_color` is `#101318` — the same value, already drifted apart
-because it's duplicated instead of centralized.
+Where branding text, theme colors, PWA manifest fields, the localStorage
+key prefix, and the home-link target each live as a single source of
+truth. Two live, verified instances of the underlying duplication problem
+are described in the [Design Overview](#cross-cutting-concerns).
 
-There's a second, less obvious instance of the same duplication problem:
-`styles.css` defines `--red-player: #e11d48` / `--blue-player: #2563eb` for
-UI chrome (score-tile borders, buttons), and `main.ts`'s `snakePaint` array
-separately hardcodes the identical `#e11d48`/`#2563eb` literals as each
-snake's canvas body-fill color — the same "gameplay" and "chrome" colors
-some options below assume are unrelated are, in the current code, already
-required to match.
-
-- **Single `config.ts` module (Recommended)**, imported by both app code
-  and `vite.config.ts` (which runs in Node at build time and can import
-  the same TS module directly) for anything both consume, e.g. PWA
-  manifest fields. Canvas code should import its player-identity colors
-  from this same module (rather than hardcoding them in `snakePaint`) to
-  close the `--red-player`/`--blue-player` duplication above too — the
-  more direct fix, since canvas paint code is already TS, versus routing
-  through `getComputedStyle` as the CSS-variables option below would
-  require.
-  - Pros: one file, one typed source, closes the theme-color drift bug
-    directly; matches how these values are already just plain
-    strings/colors used from TS code today.
-  - Cons: `index.html`'s own `<meta>` tags (title, theme-color) are static
-    HTML, not TS — they can't `import` the config module directly, so
-    keeping them in sync needs either a documented manual-sync convention,
-    a small Vite HTML-transform/injection step, or a CI check that greps
-    for drift between the two. Also, because `vite.config.ts` imports it
-    directly into a Node process, `config.ts` itself must stay free of any
-    browser-only references (`document`, `window`, CSS/asset imports) —
-    a real authoring constraint, since getting it wrong breaks the
-    production build rather than just failing a test.
-- **CSS custom properties for theme *and* player-identity colors**,
+- **Selected: a single `config.ts` module.** See [Design
+  Overview](#cross-cutting-concerns).
+- **CSS custom properties for theme and player-identity colors**,
   referenced by both `styles.css` and canvas fill code (via
   `getComputedStyle`).
-  - Pros: idiomatic for CSS-consumed values; directly closes the
-    `--red-player`/`--blue-player` vs. `snakePaint` duplication above,
-    which a plain `config.ts` module doesn't inherently fix unless canvas
-    code is also changed to import color values from it instead of
-    hardcoding them.
-  - Cons: adds a second config mechanism (CSS vars + TS module) instead of
-    one, and canvas code reading colors via `getComputedStyle` is an extra
-    indirection over reading a plain exported constant.
+  *Why not chosen:* would close the color duplication too, but adds a
+  second config mechanism (CSS vars + TS module) instead of one, and
+  routes canvas color reads through `getComputedStyle` — an indirection
+  that also cuts against the functional core's DOM-free rendering
+  boundary (axis 1), versus importing a plain constant.
 
 ### 6. Persistence/storage module boundary
 
-Where localStorage read/write (best score, input-mode override) and their
-guard logic — including the required fix that a two-player round's combined
-score must never overwrite the single-player best score — live as a module.
+Where `localStorage` read/write (best score, input-mode override) and
+their guard logic — including the required fix that a two-player round's
+combined score must never overwrite the single-player best score — live as
+a module.
 
-- **Dedicated `storage.ts` with a small typed get/set API (Recommended)**
-  (e.g. `getBest()`, `setBestIfHigher(score, { twoPlayer })`), used by the
-  game-logic/shell instead of inline `localStorage.getItem`/`setItem`
-  calls.
-  - Pros: the best-score-overwrite guard becomes a single, directly
-    unit-testable function instead of logic embedded inline in a tick/game
-    loop; one place to apply the shared key-prefix from config; the
-    natural single place to add graceful handling for `localStorage`
-    access failures (e.g. Safari private-browsing/quota errors, which the
-    current inline `localStorage.getItem`/`setItem` calls don't guard
-    against at all today) rather than handling it ad hoc per call site.
-  - Cons: one more small module for what's currently a couple of inline
-    calls.
-- **Inline localStorage calls within whichever module needs them** (the
+- **Selected: a dedicated `storage.ts` module.** See [Design
+  Overview](#cross-cutting-concerns).
+- **Inline `localStorage` calls within whichever module needs them** (the
   current shape, just relocated alongside the relevant logic/shell code).
-  - Pros: no extra module/indirection for a genuinely small amount of
-    persistence logic.
-  - Cons: the overwrite-guard logic ends up embedded in game-loop or
-    UI-shell code rather than isolated, making it harder to unit-test in
-    isolation and easier to accidentally regress during future edits;
-    access-failure handling (if added) is easy to apply inconsistently
-    across scattered call sites instead of once.
+  *Why not chosen:* the best-score-overwrite guard is an explicit
+  top-priority correctness requirement; leaving it embedded in game-loop
+  or UI-shell code makes it harder to unit-test in isolation and easier
+  to regress later, and any storage-failure handling would be applied
+  inconsistently across scattered call sites instead of once.
 
 ### 7. DOM template authoring/ownership
 
 How the markup itself is authored — independent of axis 1's logic
-decomposition, and directly implicated by two other requirements: the
-Visual/layout-stability requirement calls out "a structural refactor of the
-DOM template (currently the template string in main.ts)" by name as a risk
-to guard against, and axis 5's config-centralization options run into the
-fact that static `index.html` markup can't `import` a config module the way
-JS-built markup can.
+decomposition, and directly implicated by the visual-stability requirement
+(which names "a structural refactor of the DOM template" by name as a risk
+to guard against) and by axis 5 (static `index.html` markup can't `import`
+a config module the way JS-built markup can).
 
-- **Keep the current shape: one large template-literal string
-  (Recommended)**, assigned to `#app`'s `innerHTML` at startup, with JS
-  thereafter only toggling
-  attributes/classes/text on the resulting nodes (never re-assigning
-  `innerHTML` again after the initial build).
-  - Pros: smallest diff from today; the exact markup that's already been
-    manually tuned for mobile/tablet layout stays byte-for-byte
-    reproducible, minimizing visual-stability risk.
-  - Cons: this markup lives only in JS, so it can't be shared with static
-    `index.html`'s own tags, and template-literal HTML has no tooling
-    support (no syntax highlighting/linting of the markup itself) compared
-    to real HTML.
+- **Selected: keep the current template-literal string.** See [Design
+  Overview](#cross-cutting-concerns).
 - **Move more markup into static `index.html`**, with JS only
-  toggling/populating what genuinely changes at runtime (screen sections
-  present as real HTML with `hidden`/data-attributes, rather than being
-  stamped out by a JS template string).
-  - Pros: static markup gets real HTML tooling and is trivially inspectable
-    without running JS; narrows what the config-centralization problem
-    (axis 5) has to solve for, since less markup is JS-templated text that
-    could embed a duplicated literal.
-  - Cons: a genuine structural refactor of the DOM template — exactly the
-    kind of change the visual-stability requirement singles out as
-    needing careful before/after screenshot verification; more effort than
-    the other option for a project whose current template, while
-    inelegant, isn't otherwise broken.
+  toggling/populating what genuinely changes at runtime.
+  *Why not chosen:* a genuine structural refactor of the DOM template —
+  exactly the kind of change the visual-stability requirement singles
+  out as needing careful verification — for a benefit (shared static
+  markup, less JS-templated text) no Requirement actually demands.
 - **A small DOM-builder/templating helper** (e.g. a tiny `h(tag, props,
   children)`-style function, hand-rolled, no framework), replacing the
   template-literal string with equivalent JS calls.
-  - Pros: type-checked markup construction (catches typos a plain string
-    can't); easier to unit-test "what DOM would this produce" in isolation
-    than parsing a template string.
-  - Cons: mechanically rewriting the ~75 lines of hand-tuned markup into
-    builder calls is itself a refactor with real visual-regression risk,
-    for a benefit (typo-checking, in-isolation testability) this project
-    has gotten by without so far; likely the least proportionate option
-    for a project already choosing a functional-core/layered-modules
-    architecture to solve the testability problem elsewhere.
+  *Why not chosen:* the same visual-regression risk as above, for
+  benefits (typo-checking, in-isolation DOM testability) the selected
+  architecture already achieves elsewhere (axis 1) without touching the
+  template.
 
 ## Detailed Design
 
