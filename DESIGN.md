@@ -309,10 +309,9 @@ flowchart LR
     main <-->|best score, input-mode| storage[storage.ts]
     storage <--> ls[(localStorage)]
 
-    config[config.ts] -.-> core
-    config -.-> render
-    config -.-> dom
-    config -.-> storage
+    config[config.ts] -.->|colors| render
+    config -.->|branding text| dom
+    config -.->|key prefix| storage
     config -.->|manifest fields| vite[vite.config.ts]
 ```
 
@@ -330,21 +329,29 @@ class-based OOP, ECS — see [Alternatives Considered §1](#1-modulearchitecture
 
 | Module | Owns | Does not own |
 |---|---|---|
-| `game-logic.ts` | State shape, `tick`, `queueDirection`, `wrap`, collision detection, scoring/leveling, round/match bookkeeping | DOM, canvas, `localStorage` |
+| `game-logic.ts` | State shape, `tick`, `queueDirection`, `wrap`, collision detection, scoring/leveling, round/match bookkeeping, and the gameplay-tuning constants those rules use (grid size, speeds, points per food/level) | DOM, canvas, `localStorage` |
 | `render.ts` | Deriving what to draw from state; a thin executor that paints those commands to the 2D context | Game rules |
 | `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
 | `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
 | `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
 | `config.ts` | Branding text, theme + gameplay colors, PWA manifest fields, storage key prefix, home-link target | Any logic |
-| `main.ts` | Wiring the above: initial state, the `rAF` loop, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
+| `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
 
 ### State & render flow
 
-State changes one way, on demand — not every animation frame. The `rAF`
-loop only calls `tick()` when `currentStepMs` has elapsed; input handlers
-call `queueDirection()` immediately. After *any* state-changing call, the
-orchestrator explicitly re-renders and re-derives the HUD — this is a
-formalization of what `main.ts` already does today, not new behavior.
+Two clocks drive this game, same as today: the canvas repaints on
+**every** animation frame (cheap and unconditional, for a 21×21 grid),
+while game state only advances — via `tick()` — once every
+`currentStepMs`, the level-dependent step interval. Input handlers call
+`queueDirection()` immediately on keypress/tap, but that only updates a
+pending-direction queue; it doesn't itself trigger a repaint or HUD
+update, because the next unconditional frame-paint already shows current
+state. The HUD (score/level/best text, screen visibility) only changes
+when `tick()` actually mutates state, or on a discrete screen-transition
+action (start, menu, game over, continue) — so `updateHud()` is called
+from exactly those places, not from the per-frame paint. This is a
+formalization of what `main.ts`'s `loop()`/`draw()`/`updateHud()` already
+do today, not new behavior.
 
 ```mermaid
 sequenceDiagram
@@ -358,43 +365,42 @@ sequenceDiagram
     U->>IN: keydown / pointer / tap
     IN->>M: queueDirection(player, dir)
     M->>GL: queueDirection(state, player, dir)
-    GL-->>M: new state
-    Note over M: rAF loop, every currentStepMs
+    GL-->>M: new state (pending-direction queue updated only)
+
+    loop every animation frame
+        M->>R: computeDrawCommands(state)
+        R-->>M: draw instructions
+        M->>R: paint(ctx, instructions)
+    end
+
+    Note over M,GL: every currentStepMs
     M->>GL: tick(state)
     GL-->>M: new state (moved, scored, collided?)
-    M->>R: computeDrawCommands(state)
-    R-->>M: DrawCommand[]
-    M->>R: paint(ctx, commands)
-    M->>D: updateHud(state) / renderScreen(state)
+    M->>D: updateHud(state)
 ```
 
-Two decisions shape this flow — illustrated below with illustrative
-(non-binding) contracts, at the shape Detailed Design will refine:
+Two decisions shape this flow:
 
-**1. Explicit `render`/`updateHud` calls, not full re-render.**
-```ts
-function tick(state: GameState): GameState;
-function queueDirection(state: GameState, player: PlayerIndex, dir: Direction): GameState;
-// after any state-changing call:
-render(state);      // canvas
-updateHud(state);   // DOM text/classes/hidden — existing nodes only, never re-templated
-```
+**1. Explicit, named `render`/`updateHud` calls, not full re-render.**
+Rendering and HUD updates stay two separate, narrowly-scoped functions
+called from known places (the frame loop for rendering, `tick()`/screen
+transitions for the HUD) rather than one function that redraws
+everything on any change.
 **Pros:** keeps the existing DOM node structure intact, protecting both
 visual-stability and accessibility (focus continuity); minimal
 behavior-change risk vs. today.
 **Cons:** each state-changing call site still needs to remember to
-trigger render/HUD update — mitigated, not eliminated, by naming it
-clearly.
+trigger the HUD update — mitigated, not eliminated, by naming it
+clearly and keeping the call sites few.
 **Rejected alternatives:** naive re-templating (destroys/recreates DOM
 nodes → layout and focus-loss risk), a vDOM/diffing library, signals,
 pub-sub — see [§2](#2-state-management--game-loop).
 
 **2. Canvas rendering as a pure function of state.**
-```ts
-type DrawCommand = { x: number; y: number; fill: string; glow: string };
-function computeDrawCommands(state: GameState): DrawCommand[];       // unit-tested
-function paint(ctx: CanvasRenderingContext2D, cmds: DrawCommand[]): void; // untested executor, no branching
-```
+`render.ts` splits into a pure part that turns state into a plain list
+of "what to draw" (cell positions and colors) and a thin, deliberately
+untested executor that paints that list onto the 2D context — the exact
+data shape is a Detailed Design decision.
 **Pros:** makes "what would be drawn" — the literal "correct in-game
 effect" the Testability requirement asks for — unit-testable in plain
 Vitest, with no browser or real canvas.
@@ -518,8 +524,12 @@ How game state changes propagate to canvas rendering and DOM/HUD updates.
   project's size.
 - **Signals / fine-grained reactive bindings** (small library or
   hand-rolled).
-  *Why not chosen:* new dependency/concept for marginal benefit at this
-  scale.
+  *Why not chosen:* the selected option already removes the main problem
+  signals would solve — remembering when to update the DOM — by
+  centralizing HUD updates at the small, fixed set of state-changing call
+  sites; a reactive-binding library would trade a new dependency for a
+  benefit this project's actual DOM surface (a handful of text nodes and
+  visibility toggles) is too small to need.
 - **Pub-sub/event bus between input, tick, and view.**
   *Why not chosen:* unnecessary indirection when there are only a
   handful of state-changing actions and module separation (axis 1)
