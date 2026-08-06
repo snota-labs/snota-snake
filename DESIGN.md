@@ -554,7 +554,7 @@ JS-built markup can.
   - Pros: type-checked markup construction (catches typos a plain string
     can't); easier to unit-test "what DOM would this produce" in isolation
     than parsing a template string.
-  - Cons: mechanically rewriting ~140 lines of hand-tuned markup into
+  - Cons: mechanically rewriting the ~75 lines of hand-tuned markup into
     builder calls is itself a refactor with real visual-regression risk,
     for a benefit (typo-checking, in-isolation testability) this project
     has gotten by without so far; likely the least proportionate option
