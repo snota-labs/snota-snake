@@ -1932,7 +1932,8 @@ export type DomRefs = {
   inputModeButtons: HTMLButtonElement[];
 };
 
-export function mount(root: HTMLElement): DomRefs {
+export function mount(): DomRefs {
+  const root = document.querySelector<HTMLDivElement>("#app")!;
   root.innerHTML = `
     <main class="shell" data-mode="one" data-screen="start">
       <a class="home-link" href="/">Snota Snake</a>
@@ -2044,10 +2045,14 @@ The template string above is copied verbatim from `main.ts:63–137` —
 about that string staying byte-identical.
 
 **`main.ts` change, this sub-step only:** replace the `document.querySelector<...>()!`
-block (today's ~20 module-level `const`s) with
-`const dom = mount(document.querySelector<HTMLDivElement>("#app")!);`
+block (today's ~20 module-level `const`s) with `const dom = mount();`
 followed by `const { shell, canvas, context, bottomScoreLabel, ... } =
 dom;` — destructuring into the same local names `main.ts` already uses, so
+`main.ts` never calls `document.querySelector` itself even at this
+intermediate stage; finding `#app` moves into `dom.ts`'s `mount()`, since it
+owns DOM node refs including the mount point itself, and this keeps step
+20's later "`document` appears zero times in `main.ts`" exit criterion true
+from this step onward rather than needing a further change later. Otherwise
 every other line in `main.ts` is untouched by this sub-step. All mutation
 logic (`updateHud`, `endGame`, `draw`, event listeners) stays exactly where
 it is today, just reading these destructured names as before.
@@ -2478,59 +2483,467 @@ log) with the step it routes to.
 
 ### 18. `render.ts`: draw-command view model and executor
 
-*Note: pure `computeDrawCommands(state)` returning a plain list, plus a thin
-untested `paint(ctx, commands)`. Nail down the command shape. In scope and
-all visible: `drawCell`'s padding/radius/shadow math, the background
-gradient, the grid lines. Colors come from `config.ts`. Unit tests assert on
-the command list (food position, head vs. body colors, nothing drawn before
-`hasStartedRound`, **and which snakes are drawn in 1P vs. 2P** — the exact
-class of draw-derivation bug Alternatives §3 says this architecture exists
-to catch via Vitest rather than the manual screenshot eyeball-check, using
-step 15's `getActiveSnakes`). Screenshot re-check covers playing-1P,
-playing-2P and gameOver — the overlay scrim is `rgba(9,12,17,0.72)` with a
-4px blur, not opaque, so the canvas shows through there too. Start and menu
-are correctly excluded: the canvas is `display: none` on both.*
+**File:** `src/render.ts`. Split into a pure part (`computeDrawCommands`)
+and a thin, deliberately-untested executor (`paint`), per the Design
+Overview.
+
+```ts
+import { GRID_SIZE } from "./game-logic";
+import { getActiveSnakes } from "./game-logic";
+import type { Cell, GameState } from "./game-logic";
+import {
+  PLAYER_PAINT, FOOD_COLOR, FOOD_GLOW,
+  BOARD_GRADIENT_FROM, BOARD_GRADIENT_TO, GRID_LINE_COLOR,
+} from "./config";
+
+export type DrawCommand = { cell: Cell; fill: string; glow: string };
+
+export function computeDrawCommands(state: GameState): DrawCommand[] {
+  if (!state.hasStartedRound) return [];
+
+  const commands: DrawCommand[] = [
+    { cell: state.food, fill: FOOD_COLOR, glow: FOOD_GLOW },
+  ];
+
+  getActiveSnakes(state).forEach((snake, player) => {
+    const paint = PLAYER_PAINT[player];
+    snake.body.forEach((cell, index) => {
+      commands.push({
+        cell,
+        fill: index === 0 ? paint.head : paint.body,
+        glow: index === 0 ? paint.headGlow : paint.glow,
+      });
+    });
+  });
+
+  return commands;
+}
+
+export function paint(ctx: CanvasRenderingContext2D, canvasSize: number, commands: DrawCommand[]): void {
+  const cellSize = canvasSize / GRID_SIZE;
+  ctx.clearRect(0, 0, canvasSize, canvasSize);
+
+  const gradient = ctx.createLinearGradient(0, 0, canvasSize, canvasSize);
+  gradient.addColorStop(0, BOARD_GRADIENT_FROM);
+  gradient.addColorStop(1, BOARD_GRADIENT_TO);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+  ctx.strokeStyle = GRID_LINE_COLOR;
+  ctx.lineWidth = 1;
+  for (let index = 1; index < GRID_SIZE; index += 1) {
+    const offset = index * cellSize;
+    ctx.beginPath();
+    ctx.moveTo(offset, 0);
+    ctx.lineTo(offset, canvasSize);
+    ctx.moveTo(0, offset);
+    ctx.lineTo(canvasSize, offset);
+    ctx.stroke();
+  }
+
+  commands.forEach(({ cell, fill, glow }) => drawCell(ctx, cell, cellSize, fill, glow));
+}
+
+function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, size: number, fill: string, glow: string): void {
+  const padding = Math.max(4, size * 0.12);
+  const x = cell.x * size + padding;
+  const y = cell.y * size + padding;
+  const length = size - padding * 2;
+  const radius = Math.max(6, length * 0.25);
+
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = fill;
+  roundedRect(ctx, x, y, length, length, radius);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+```
+
+Every line here is copied over from today's `draw()`/`drawCell()`/
+`roundedRect()`, just split at the pure/executor boundary and reading
+colors from `config.ts` instead of inline literals. The background
+gradient and grid lines are drawn unconditionally by `paint()` regardless
+of `commands`' contents — matching today's behavior exactly, where the
+board background always renders and only the `!hasStartedRound` early
+return skips food/snakes.
+
+`getActiveSnakes(state).forEach((snake, player) => ...)`: the `forEach`
+index is a real player index (0 or 1) in both modes, because
+`getActiveSnakes` never reorders — in 1P it returns `[state.snakes[0]]`
+(index 0 stays player 0), in 2P it returns both in original order — so
+`PLAYER_PAINT[player]` always looks up the correct player's palette. This
+is the exact class of bug — 2P mode accidentally reading `PLAYER_PAINT[0]`
+for player two's snake, say — that a unit test on `computeDrawCommands`
+catches and a screenshot easily could miss if nobody happens to look
+closely at which snake is which color.
+
+**Tests** (`tests/render.test.ts`):
+
+- Empty `GameState` (`hasStartedRound: false`) → `computeDrawCommands`
+  returns `[]`.
+- 1P: commands include exactly one food entry plus one entry per body
+  segment of `state.snakes[0]`, none for `state.snakes[1]`.
+- 2P: commands include entries for both snakes.
+- Head segment (index 0) uses `paint.head`/`paint.headGlow`; body segments
+  use `paint.body`/`paint.glow` — for **both** players, not just player
+  one (this is the case a copy-paste bug most plausibly gets wrong).
+- Food entry always present when `hasStartedRound`, using `FOOD_COLOR`/
+  `FOOD_GLOW`.
+
+**Exit criteria:** tests above pass; screenshot re-check covers
+playing-1P, playing-2P, and gameOver — not start or menu, where the canvas
+is `display: none` — including gameOver deliberately, since the overlay
+scrim (`rgba(9,12,17,0.72)` with a 4px blur) is translucent, so the canvas
+is still visible and could still show a regression underneath it.
 
 ### 19. `input.ts`: keyboard, pointer, and environment input
 
-*Note: one step, not two — the current single `keydown` listener
-(`main.ts:189-253`) relies on early-return sequencing (the
-start/menu-screen branch returns before reaching arrow/WASD handling), and
-splitting that across two independently-registered listeners risks both
-branches running per keydown or an unstated transitional split; keeping it
-one step removes the seam that risk needs. Covers: arrow/WASD keys, canvas
-swipe detection, turn buttons, Escape/Enter/Space/1/2, start/menu/overlay
-buttons, the input-mode toggle and its `matchMedia` listener (computing the
-mode and calling step 14's `setInputModeUI` setter, never writing
-`documentElement.dataset`/`aria-pressed` directly — the design conflict is
-already settled by step 11's disposition table and step 0's register:
-today's turn-button handler reads `screenState`/`twoPlayer` and the keydown
-handler branches on `screenState` throughout, i.e. the input layer holds
-game-state knowledge the module table forbids; say which way this resolves
-and wire it), `shouldShowIosInstallNote` (computed here, passed to step 14's
-`setIosInstallNoteVisible` — `input.ts` performs no DOM write of its own),
-and the open delete-or-keep decision on `stripModeQuery` (it strips a
-`?players=` param nothing reads; if deleted it goes on step 23's list).
-Exports a wiring function taking callbacks. Tests via simulated events.*
+**File:** `src/input.ts`. One step, not two — the current single `keydown`
+listener relies on early-return sequencing (the start/menu-screen branch
+returns before arrow/WASD handling is reached), so it stays one listener
+here, not two independently-registered ones that could both fire per
+keydown.
+
+**Resolving the "does input get a state getter" question**, per step 11's
+disposition table (`screenState` stays `main.ts`-local) and step 0's
+register: `input.ts` receives read-only accessors for the two pieces of
+state its branching logic needs, rather than tracking any state itself.
+
+```ts
+import type { Direction, PlayerIndex, ScreenState, TurnSide } from "./game-logic";
+import type { DomRefs } from "./dom";
+import { setInputModeUI, setIosInstallNoteVisible } from "./dom";
+import { getInputModeOverride, setInputModeOverride } from "./storage";
+
+export type InputCallbacks = {
+  getScreenState: () => ScreenState;
+  isTwoPlayer: () => boolean;
+  queueDirection: (player: PlayerIndex, direction: Direction) => void;
+  turn: (player: PlayerIndex, side: TurnSide) => void;
+  startGame: (twoPlayer: boolean) => void;
+  startNextRound: () => void;
+  showMenuScreen: () => void;
+  continueGame: () => void;
+};
+
+export function wireInput(dom: DomRefs, callbacks: InputCallbacks): void {
+  const keyboardInputQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+  let inputModeOverride = getInputModeOverride();
+
+  function applyInputMode() {
+    const mode = inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
+    setInputModeUI(dom, mode);
+  }
+
+  applyInputMode();
+  setIosInstallNoteVisible(dom, shouldShowIosInstallNote());
+  keyboardInputQuery.addEventListener("change", applyInputMode);
+
+  dom.inputModeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      inputModeOverride = button.dataset.inputChoice as "touch" | "keyboard";
+      setInputModeOverride(inputModeOverride);
+      applyInputMode();
+    });
+  });
+
+  const playerOneKeys: Record<string, Direction> = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  };
+  const playerTwoKeys: Record<string, Direction> = {
+    w: "up", W: "up", s: "down", S: "down", a: "left", A: "left", d: "right", D: "right",
+  };
+
+  window.addEventListener("keydown", (event) => {
+    const screenState = callbacks.getScreenState();
+
+    if (event.key === "Escape" && (screenState === "playing" || screenState === "gameOver")) {
+      event.preventDefault();
+      callbacks.showMenuScreen();
+      return;
+    }
+
+    if (screenState === "start" || screenState === "menu") {
+      if (screenState === "menu" && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        callbacks.continueGame();
+        return;
+      }
+      if (event.key === "1") {
+        event.preventDefault();
+        callbacks.startGame(false);
+      } else if (event.key === "2") {
+        event.preventDefault();
+        callbacks.startGame(true);
+      }
+      return;
+    }
+
+    if (event.key === " ") {
+      event.preventDefault();
+      if (screenState === "gameOver") callbacks.startNextRound();
+      return;
+    }
+    if (event.key === "Enter" && screenState === "gameOver") {
+      callbacks.startNextRound();
+      return;
+    }
+
+    const playerOneDirection = playerOneKeys[event.key];
+    if (playerOneDirection) {
+      event.preventDefault();
+      callbacks.queueDirection(0, playerOneDirection);
+      return;
+    }
+    const playerTwoDirection = playerTwoKeys[event.key];
+    if (playerTwoDirection) {
+      event.preventDefault();
+      callbacks.queueDirection(callbacks.isTwoPlayer() ? 1 : 0, playerTwoDirection);
+    }
+  });
+
+  let touchStart: { x: number; y: number } | null = null;
+  dom.canvas.addEventListener("pointerdown", (event) => {
+    touchStart = { x: event.clientX, y: event.clientY };
+  });
+  dom.canvas.addEventListener("pointerup", (event) => {
+    if (!touchStart) return;
+    const dx = event.clientX - touchStart.x;
+    const dy = event.clientY - touchStart.y;
+    touchStart = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      callbacks.queueDirection(0, dx > 0 ? "right" : "left");
+    } else {
+      callbacks.queueDirection(0, dy > 0 ? "down" : "up");
+    }
+  });
+
+  dom.startButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (!button.dataset.startMode) return;
+      callbacks.startGame(button.dataset.startMode === "two");
+    });
+  });
+  dom.continueButton.addEventListener("click", callbacks.continueGame);
+  dom.menuButtons.forEach((button) => button.addEventListener("click", callbacks.showMenuScreen));
+  dom.turnButtons.forEach((button) => {
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      const player = Number(button.dataset.player) as PlayerIndex;
+      const side = button.dataset.turn as TurnSide;
+      if (callbacks.getScreenState() !== "playing" || (!callbacks.isTwoPlayer() && player === 1)) return;
+      callbacks.turn(player, side);
+    });
+  });
+  dom.overlayPrimaryButtons.forEach((button) => button.addEventListener("click", callbacks.startNextRound));
+  dom.overlayMenuButtons.forEach((button) => button.addEventListener("click", callbacks.showMenuScreen));
+}
+
+function shouldShowIosInstallNote(): boolean {
+  const platform = navigator.platform || "";
+  const userAgent = navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/.test(userAgent) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  return isIos && !isStandalone;
+}
+```
+
+Every branch above is copied from today's `main.ts` unchanged apart from
+replacing direct state reads/writes with the callback calls — this is a
+relocation, not a redesign, aside from the one deliberate design decision
+(callbacks over direct state access) step 11 already settled.
+
+**`stripModeQuery()` — the open decision.** Not included above. It strips
+a `?players=` query parameter that nothing in the app currently reads —
+effectively dead code today. This design recommends **deleting** it rather
+than relocating it (nothing would call it from anywhere in the new
+structure), but this was explicitly left open in step 0's decisions
+register for the human to confirm, not decided unilaterally here. If the
+human instead wants it kept, it belongs in `wireInput`'s setup block,
+called once, alongside `applyInputMode()`'s initial call. If deleted, add
+it to step 23's opportunistic-fix list as a recorded removal, not a silent
+one.
+
+**Tests** (`tests/input.test.ts`, using the step-6 harness's `reload()`
+and simulated `dispatchEvent` calls): each keydown branch above, driven
+with a fake `InputCallbacks` object asserting the right callback fired with
+the right arguments (this avoids re-testing `game-logic.ts`'s behavior —
+that's already covered at steps 7/15/16; this file only tests that the
+right input produces the right *call*); the turn-button guard (disabled
+outside `"playing"`, no-op for player two in 1P); the swipe-distance
+threshold (23px doesn't turn, 24px does, matching today's `< 24` check);
+the input-mode toggle updating `localStorage` and calling `setInputModeUI`.
+
+**Exit criteria:** tests above pass; step 8's suite (ported incrementally
+as modules land — see step 21) still passes for whatever it exercises via
+simulated key/pointer events.
 
 ### 20. `main.ts`: reduce to orchestrator
 
-*Note: what's left — initial state, the rAF loop, tick scheduling, dispatch
-input → core → render/dom, storage calls. **Timing-invariants exit
-criterion**, because `loop()` has three behaviors the Design Overview's
-prose doesn't capture and a "clean" rewrite would silently change: (a)
-`lastTick = time`, not `lastTick += currentStepMs()` — the real step
-interval is frame-quantized, so 116 ms is ~133 ms at 60 Hz and the level
-ramp quantizes too; an accumulator "fix" speeds the whole game up; (b)
-`continueGame()` and `resetRound()` set `lastTick = 0`, and since `time` is
-a large rAF timestamp this forces an immediate tick on the next frame —
-`performance.now()` would remove that; (c) `currentStepMs()` is read
-per-frame off mutable level. Name all three as preserved-on-purpose, **and
-require a diff review confirming they're preserved** — nothing automated
-(unit tests, the DOM-behavior suite) exercises `loop()`'s frame-timing math,
-so prose alone isn't a gate. Falsifiable exit beyond that: `main.ts` imports
-only the six modules, `document` appears zero times, and every entry in the
-Design Overview's ownership table has a home.*
+**File:** `src/main.ts`. What's left after every other module has an
+owner: initial state, the rAF loop, tick scheduling, and the small amount
+of glue code — screen transitions, the round-end handler — that dispatches
+between `game-logic.ts`, `storage.ts`, `dom.ts`, and `input.ts`.
+
+```ts
+import "./styles.css";
+import * as dom from "./dom";
+import * as gameLogic from "./game-logic";
+import * as render from "./render";
+import * as storage from "./storage";
+import { wireInput } from "./input";
+import type { PlayerIndex, ScreenState } from "./game-logic";
+
+const domRefs = dom.mount();
+const state = gameLogic.createInitialState();
+
+let screenState: ScreenState = "start";
+let pausedScreenState: "playing" | "gameOver" = "playing";
+let lastTick = 0;
+
+function refreshHud() {
+  dom.updateHud(domRefs, state, screenState, storage.getBest());
+}
+
+function startGame(twoPlayer: boolean) {
+  gameLogic.startGame(state, twoPlayer, storage.getBest());
+  lastTick = 0;
+  screenState = "playing";
+  dom.setOverlayHidden(domRefs, true);
+  refreshHud();
+}
+
+function startNextRound() {
+  gameLogic.startNextRound(state, storage.getBest());
+  lastTick = 0;
+  screenState = "playing";
+  dom.setOverlayHidden(domRefs, true);
+  refreshHud();
+}
+
+function showMenuScreen() {
+  if (screenState !== "playing" && screenState !== "gameOver") return;
+  pausedScreenState = screenState;
+  screenState = "menu";
+  dom.setOverlayHidden(domRefs, true);
+  refreshHud();
+}
+
+function continueGame() {
+  if (screenState !== "menu") return;
+  screenState = pausedScreenState;
+  lastTick = 0;
+  dom.setOverlayHidden(domRefs, screenState !== "gameOver");
+  refreshHud();
+}
+
+function handleRoundEnd(winner: PlayerIndex | null) {
+  screenState = "gameOver";
+  dom.setOverlayForRoundEnd(domRefs, {
+    twoPlayer: state.twoPlayer,
+    winner,
+    matchWins: state.matchWins,
+    score: state.snakes[0].score,
+    isHighScore: state.snakes[0].score > state.bestAtRoundStart,
+  });
+  refreshHud();
+}
+
+function tick() {
+  const events = gameLogic.tick(state);
+  if (events.ateFood && !state.twoPlayer) {
+    storage.setBestIfHigher(state.snakes[0].score);
+  }
+  if (events.roundEnded) {
+    handleRoundEnd(events.roundEnded.winner);
+    return;
+  }
+  refreshHud();
+}
+
+function loop(time: number) {
+  if (screenState === "playing" && !state.gameOver && time - lastTick >= gameLogic.currentStepMs(state)) {
+    tick();
+    lastTick = time;
+  }
+  render.paint(domRefs.context, domRefs.canvas.width, render.computeDrawCommands(state));
+  requestAnimationFrame(loop);
+}
+
+wireInput(domRefs, {
+  getScreenState: () => screenState,
+  isTwoPlayer: () => state.twoPlayer,
+  queueDirection: (player, direction) => gameLogic.queueDirection(state, player, direction),
+  turn: (player, side) => gameLogic.turn(state, player, side),
+  startGame,
+  startNextRound,
+  showMenuScreen,
+  continueGame,
+});
+
+refreshHud();
+render.paint(domRefs.context, domRefs.canvas.width, render.computeDrawCommands(state));
+requestAnimationFrame(loop);
+```
+
+**Why `handleRoundEnd` and `tick` live in `main.ts`, not `game-logic.ts` or
+`dom.ts`.** They're the dispatch glue itself — reacting to `tick`'s
+returned events by calling into `storage.ts`/`dom.ts` and toggling the
+shell-local `screenState` — which is exactly what an orchestrator is for.
+Nothing in either function contains a game rule or a DOM write of its own;
+every actual decision or mutation is delegated.
+
+**`document` appears zero times in this file** — the one remaining
+reference (`document.querySelector("#app")`) moved into `dom.ts`'s
+`mount()` at step 13, specifically so this criterion would already hold by
+the time this step is reached rather than needing a further change here.
+
+**Timing invariants — preserved on purpose, verify by diff review, not by
+running anything.** `loop()` has three behaviors the Design Overview's
+prose doesn't spell out, and nothing automated (unit tests, the
+DOM-behavior suite) exercises `loop()`'s frame-timing math, so this is a
+direct code-review checklist against the snippet above, not a test to run:
+
+1. `lastTick = time`, not `lastTick += currentStepMs()`. The real
+   effective step interval is frame-quantized — at a 60Hz display, a 116ms
+   step becomes roughly 133ms (the first frame ≥133ms after the previous
+   tick), and the level-driven speedup ramp quantizes the same way. Using
+   an accumulator here would remove that quantization and make the whole
+   game measurably faster than it is today.
+2. `startGame`/`startNextRound`/`continueGame` set `lastTick = 0`. Since
+   `time` (the rAF timestamp) is always a large positive number, `time - 0
+   >= currentStepMs()` is true on the very next frame — this is what makes
+   the game tick immediately on resume/round-start rather than waiting a
+   full step interval first. Setting `lastTick = performance.now()`
+   instead would remove that immediate-tick behavior; don't.
+3. `currentStepMs(state)` is called fresh every frame inside `loop()`,
+   reading the current (mutable) `state.level` — not cached at the top of
+   the file or memoized. Speed changes must take effect the frame after a
+   level-up, not a tick later.
+
+**Falsifiable exit criteria** (beyond the timing-invariant diff review
+above): `main.ts` imports only `dom.ts`, `game-logic.ts`, `render.ts`,
+`storage.ts`, `input.ts`, and `./styles.css` — no direct `localStorage`,
+`document`, or canvas-context calls anywhere in the file; every entry in
+the Design Overview's module ownership table has a concrete home
+somewhere in the six modules (cross-check against that table directly,
+line by line); step 8's characterization suite (or whatever fraction of it
+hasn't yet been ported per step 21) still passes.
 
 ### 21. Behavior test suite on the new seams; retire the transitional tests
 
