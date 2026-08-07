@@ -642,45 +642,6 @@ a config module the way JS-built markup can).
   architecture already achieves elsewhere (axis 1) without touching the
   template.
 
-## Detailed Design
-
-This section specifies, module by module, exactly what to build: file
-contents, exported interfaces, and the unit/integration tests each module
-needs. Modules are listed in build order — later ones depend on earlier
-ones' interfaces, so implementing (and testing) them in this order avoids
-backtracking. See [Design Overview](#design-overview) for the architecture
-these modules implement and why each design choice was made; this section
-does not re-justify those choices, only specifies them precisely enough to
-build from.
-
-### `game-logic.ts`
-
-*(pending)*
-
-### `render.ts`
-
-*(pending)*
-
-### `storage.ts` and `config.ts`
-
-*(pending)*
-
-### `dom.ts`
-
-*(pending)*
-
-### `input.ts`
-
-*(pending)*
-
-### `main.ts` (orchestrator)
-
-*(pending)*
-
-### Testing & CI setup
-
-*(pending)*
-
-### Migration & rollout plan
+## Detailed Design And Execution Plan
 
 *(pending)*
