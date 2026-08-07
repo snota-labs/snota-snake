@@ -644,4 +644,169 @@ a config module the way JS-built markup can).
 
 ## Detailed Design And Execution Plan
 
-*(pending)*
+> **SCAFFOLD — structure under review.** Each subsection below is a heading
+> plus a temporary note on what belongs there. Contents get written one
+> subsection at a time, in order.
+
+### 0. How to execute this plan
+
+*Note: ground rules that apply to every step below, stated once. Single
+long-lived `production-grade-rework` branch, one PR at the end (no
+intermediate merges to `main`); one commit per step minimum; every step ends
+with `npm run lint/typecheck/test/build` green; the standing rule that no
+step may leave the game non-working; when to stop and ask a human. Also: how
+a step is "done" and how the executing engineer proves it.*
+
+### 1. Tooling baseline: Vitest, Biome, npm scripts
+
+*Note: add `vitest`, `jsdom`, `@biomejs/biome` devDeps; `biome.json`;
+`vitest.config.ts`; `test`/`lint`/`format`/`typecheck` npm scripts; tsconfig
+adjustment so tests typecheck. Zero source changes — the point is that the
+tooling runs green against today's untouched `main.ts`. Exact config
+contents spelled out.*
+
+### 2. CI workflow and branch protection
+
+*Note: `.github/workflows/ci.yml` running lint + typecheck + test + build on
+PRs and pushes; node version; caching. Lands early so every later step is
+CI-verified. Note on branch protection being unavailable for private
+snota-labs repos, and what we do instead.*
+
+### 3. Visual baseline: screenshot harness and "before" capture
+
+*Note: Playwright-based `scripts/screenshots.mjs` capturing the agreed
+screen × viewport matrix (start, playing 1P, playing 2P, menu, game over ×
+small phone / large phone / tablet portrait+landscape / desktop) against a
+local preview build; committed script, deliberately not run in CI. Capture
+the "before" set now, from unmodified code, and stash it outside the repo.
+Must precede every DOM/CSS-touching step.*
+
+### 4. Characterization tests against the current monolith
+
+*Note: transitional jsdom tests that drive today's `main.ts` end-to-end and
+pin observable behavior (HUD text, screen transitions, overlay content,
+key/pointer handling). Explicitly temporary scaffolding — they are the
+"same tests pre and post refactor" safety net. Critical detail: they must
+pin behavior we intend to keep, not the two known bugs; how to handle those.
+Retirement is step 14.*
+
+### 5. `config.ts`: single source of truth
+
+*Note: branding text, theme + gameplay colors, storage key prefix,
+home-link target, PWA manifest fields. Consumed by `main.ts` and by
+`vite.config.ts` (Node side). Resolve the two verified duplication bugs
+(`index.html` `#111827` vs manifest `#101318`; `styles.css` player colors vs
+`snakePaint`). Covers the `index.html`-can't-import problem: what the
+convention/check is. Low-risk, no logic change.*
+
+### 6. `storage.ts`: persistence boundary and the best-score fix
+
+*Note: typed API (`getBest`, `setBestIfHigher`, input-mode override
+read/write), try/catch around `localStorage`, key prefixing from
+`config.ts`. Lands the required fix that a two-player round total can't
+overwrite the single-player best. **Backwards compatibility: existing users'
+stored keys must keep working — no silent loss of their best score.** Unit
+tests.*
+
+### 7. `game-logic.ts` (a): state shape and pure helpers
+
+*Note: define `GameState`, move gameplay constants over, extract the pure
+side-effect-free helpers first — `wrap`, direction/turn tables, collision
+predicates, `currentLevel`/`currentStepMs`, `placeFood` with injected RNG so
+it's deterministic in tests. `main.ts` starts calling them; behavior
+unchanged. Unit tests per helper.*
+
+### 8. `game-logic.ts` (b): `tick` as a pure state → state function
+
+*Note: the highest-risk step, called out as such in the Design Overview —
+today's `tick()` mutates `body` in place. Spell out the new signature, what
+it returns (new state + events like "ate food" / "round ended"), and how
+`main.ts` consumes that instead of relying on mutation side effects.
+Characterization tests from step 4 are the guardrail. Full unit-test matrix:
+movement, wrap, self/other/head-on collision, scoring, leveling, shared 2P
+speed.*
+
+### 9. `game-logic.ts` (c): input queue and the dropped-turn fix
+
+*Note: `queueDirection` moved into the core and the 2-entry cap removed
+(top-priority correctness requirement: no turn command silently dropped).
+Define what replaces the cap and why it can't grow unbounded in practice.
+Tests for the third-rapid-turn case that fails today.*
+
+### 10. `render.ts`: draw-command view model and executor
+
+*Note: pure `computeDrawCommands(state)` returning a plain list, plus a thin
+untested `paint(ctx, commands)`. Nail down the command data shape. Unit
+tests assert on the command list (food position, snake head vs body colors,
+nothing drawn before the first round starts). Colors come from `config.ts`.*
+
+### 11. `dom.ts`: template ownership, node refs, HUD and screen toggles
+
+*Note: the ~75-line template literal moves verbatim (byte-identical markup —
+this is the visual-stability risk step), plus node lookups, `updateHud`,
+overlay/screen visibility. Define the exported interface so `main.ts` never
+touches `document` directly. Screenshot re-check against step 3's baseline
+before moving on.*
+
+### 12. `input.ts`: event listeners to commands
+
+*Note: keyboard map, swipe detection, turn buttons, menu/start/overlay
+buttons, input-mode toggle + `matchMedia`. Exports a wiring function taking
+callbacks so it has no game-logic or DOM-structure knowledge. Tests via
+simulated events.*
+
+### 13. `main.ts`: reduce to orchestrator
+
+*Note: what's left — initial state, rAF loop, tick scheduling against
+`currentStepMs`, dispatch input → core → render/dom, storage calls. Target
+size. Verify against the module ownership table in the Design Overview: any
+leftover that doesn't belong gets a home.*
+
+### 14. Behavior test suite for the shell
+
+*Note: the Requirements' second testing bucket, now that the shell is
+decomposed — screen transitions, HUD reflecting state, player interactions
+producing the right in-game effect. Written against the new modules rather
+than the monolith. Explicit list of what must be covered.*
+
+### 15. Retire transitional tests and audit coverage
+
+*Note: delete/fold the step-4 characterization tests once their coverage is
+genuinely superseded — with a stated criterion for "genuinely superseded",
+not just deleting them because they're in the way. Final pass mapping every
+Testability requirement in this doc to a specific test file.*
+
+### 16. Opportunistic UX and rough-edge fixes
+
+*Note: the bounded, deliberate list of small fixes that fell out of the
+restructuring (Motivation allows these). Enumerated explicitly so nothing
+sneaks in unreviewed; anything not on the list is out of scope. Confirm the
+landscape rotate-nudge is deliberately preserved, not "fixed".*
+
+### 17. Visual verification and human browser test
+
+*Note: capture the "after" screenshot set, compare against step 3's
+baseline, and record judgments on any difference (intentional vs.
+accidental). Publish to `https://snotalabs.com/_preview/snake/` with
+`_meta.json` and hand to the human for real-device testing. This is the gate
+before the PR.*
+
+### 18. Repo hygiene, docs, and dependency audit
+
+*Note: README update (test/lint commands), `npm audit`, delete the
+Working Agreement section from this doc, `.gitignore` for `.claude/`,
+remove the stale agent worktree. Small and mechanical, but enumerated.*
+
+### 19. Open the PR
+
+*Note: what the PR description must contain, review request to `ngrims`,
+what to do about review findings mid-flight, and the merge criteria.*
+
+### 20. Production deploy and rollback
+
+*Note: prod currently runs `snotalabs-snake:latest` and predates the
+SHA-tagged-image requirement — retag on this deploy. Build, swap the
+container, verify live: PWA install, service-worker update path for existing
+installs (`registerType: "autoUpdate"`), and that an existing user's stored
+best score survives. Stated rollback procedure and the expected
+downtime/outage profile.*
