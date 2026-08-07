@@ -1134,20 +1134,42 @@ vice versa) and close it without merging, purely to confirm the
 `pull_request` trigger actually fires and both jobs pass. This is the same
 anti-pattern step 2 exists to prevent for the preview pipeline.
 
-**Branch protection**, via `gh api` or Settings → Branches → Add branch
-protection rule for `main`:
+**Branch protection, via a GitHub Ruleset, not classic branch protection.**
+Classic protection's "include administrators" toggle, left off, doesn't
+exempt `ngrims` specifically — it exempts *every* account with Admin
+permission on the repo, which for an org-owned repo includes every org
+owner, not just `ngrims`, and anyone else ever granted Admin later, silently
+and without this plan's knowledge. That's a wider exemption than "ngrims
+exempted" asks for. Now that the repo is public, GitHub Rulesets are
+available and support a named bypass-actor list instead of a blanket
+admin-bypass — use that:
 
-- Require a pull request before merging: **on**.
-- Require status checks to pass before merging: **on**, selecting `verify`
-  (and `docker` if desired — `verify` alone satisfies the Requirement).
-- "Do not allow bypassing the above settings" (classic protection's
-  "include administrators" toggle): **left off**. `ngrims`, as repo owner,
-  has admin rights and can therefore push directly when needed (e.g. a
-  same-repo hotfix); the `snota-lobert` GitHub App's permissions are
-  deliberately scoped to dev-workflow minimum (per this project's global
-  instructions) and hold no admin/bypass rights, so it remains blocked from
-  direct pushes with no separate allowlist entry required. This is the
-  exemption the human asked for, achieved without a special-case rule.
+```bash
+NGRIMS_ID=$(gh api users/ngrims --jq .id)
+GH_TOKEN=$(~/bin/snota-gh-token) gh api repos/snota-labs/snota-snake/rulesets \
+  --method POST \
+  -f name="main-protection" \
+  -f target="branch" \
+  -f enforcement="active" \
+  -f 'conditions[ref_name][include][]=refs/heads/main' \
+  -f 'rules[][type]=pull_request' \
+  -f 'rules[][type]=required_status_checks' \
+  -f "bypass_actors[][actor_id]=$NGRIMS_ID" \
+  -f 'bypass_actors[][actor_type]=User' \
+  -f 'bypass_actors[][bypass_mode]=always'
+```
+
+(Illustrative shape — `gh api`'s flag syntax for nested arrays is fiddly
+enough that the engineer implementing this step should expect to iterate
+against GitHub's Rulesets API docs rather than copy this verbatim; the
+important, non-negotiable part is: `pull_request` and
+`required_status_checks` rules targeting `refs/heads/main`, enforcement
+`active`, and a `bypass_actors` list containing exactly `ngrims`'s user ID
+with `bypass_mode: "always"` — nothing else.) The `snota-lobert` GitHub
+App isn't in that list and has no admin/bypass rights of its own (its
+permissions are scoped to dev-workflow minimum per this project's global
+instructions), so it stays blocked from direct pushes; `ngrims` alone can
+bypass, regardless of who else ever gains Admin on the repo or org.
 
 This is a stricter, real, server-side version of the existing local
 `core.hooksPath` push-safety-net hook (which only protects pushes made
@@ -1168,9 +1190,15 @@ justify it running now rather than waiting for step 25.
   taken instead, in which case this step doesn't close).
 - `.github/workflows/ci.yml` committed; both jobs proven green via a manual
   `workflow_dispatch` run or throwaway PR.
-- Branch protection rule live on `main`, confirmed via `gh api
-  repos/snota-labs/snota-snake/branches/main/protection` returning the
-  expected required-checks and PR-required settings.
+- The ruleset is live, confirmed via `gh api
+  repos/snota-labs/snota-snake/rulesets` listing it with `enforcement:
+  "active"`, the `pull_request`/`required_status_checks` rules, and a
+  `bypass_actors` list containing `ngrims` and no one else — checked
+  explicitly, not assumed, since a wrong bypass list is exactly the failure
+  mode this mechanism was chosen to avoid.
+- A direct `git push` to `main` from a non-`ngrims` context is confirmed to
+  be rejected server-side (try it once against a trivial commit, expect the
+  push to fail).
 
 ### 6. Test harness seam for the monolith (go/no-go)
 
@@ -1191,8 +1219,19 @@ cheaply, before betting steps 7 onward on it.
 4. `localStorage`, `requestAnimationFrame`, and `navigator.platform` /
    `navigator.maxTouchPoints` are all read at module load or shortly after.
 
-**File:** `tests/support/harness.ts`, wired into every test file via
-`vitest.config.ts`'s `test.setupFiles`.
+**Files:** `tests/support/harness.ts` (new), and `vitest.config.ts`
+(amending step 1's version) to wire it in:
+
+```ts
+export default defineConfig({
+  test: {
+    environment: "jsdom",
+    include: ["tests/**/*.test.ts"],
+    passWithNoTests: true,
+    setupFiles: ["tests/support/harness.ts"],
+  },
+});
+```
 
 **Stubs, installed in a `beforeEach`:**
 
@@ -1200,10 +1239,11 @@ cheaply, before betting steps 7 onward on it.
   import, so `#app` exists.
 - `window.matchMedia = (query) => ({ matches: false, media: query,
   addEventListener: vi.fn(), removeEventListener: vi.fn(), ... })` — a
-  minimal object satisfying `MediaQueryList`'s shape, with
-  `addEventListener` capturing the callback `applyInputMode` registers so
-  a test can invoke it manually to simulate an input-mode media-query
-  change.
+  minimal object satisfying `MediaQueryList`'s shape. `applyInputMode`
+  registers its change handler via this mock's `addEventListener`, a
+  `vi.fn()`, so a test retrieves it via
+  `matchMediaMock.addEventListener.mock.calls[0][1]` and invokes it
+  directly to simulate a media-query change.
 - `HTMLCanvasElement.prototype.getContext = () => mockContext`, where
   `mockContext` is a plain object implementing exactly the
   `CanvasRenderingContext2D` methods/properties `draw()`, `drawCell()`,
@@ -1216,6 +1256,11 @@ cheaply, before betting steps 7 onward on it.
 - `requestAnimationFrame` is replaced with a stub that stores the callback
   and a controllable `now` counter, rather than jsdom's real timer-driven
   implementation — this is what `advanceTicks` (below) drives.
+- `Math.random` is replaced with `vi.spyOn(Math, "random")`, defaulting to
+  `0.5` but controllable per-test (see below) — without this, `placeFood()`
+  is undriveable: a test can't know where food will land, so it can't script
+  a snake into eating it, and steps 7/8's tests (best-score-on-eating,
+  HUD-updates-on-eating) have no way to trigger their trigger condition.
 - `navigator.platform` / `navigator.maxTouchPoints` are left at jsdom's
   defaults unless a specific test needs to simulate iOS (matching
   `shouldShowIosInstallNote`'s check) — override per-test via
@@ -1223,33 +1268,47 @@ cheaply, before betting steps 7 onward on it.
 - `localStorage` is provided natively by jsdom; clear it in `afterEach` so
   state never leaks between tests.
 
+**Steering food placement.** `placeFood()` computes
+`x = Math.floor(random() * GRID_SIZE)`, `y = Math.floor(random() * GRID_SIZE)`
+(`GRID_SIZE` is 21). To make food land at a specific cell `(fx, fy)`, queue
+two return values from the `Math.random` spy:
+`mockImplementationOnce(() => fx / 21).mockImplementationOnce(() => fy / 21)`.
+A test that needs food at a cell the snake can reach in a known number of
+moves sets this up before calling `reload()` (food is placed once at
+init) or before the `tick()` call that will next place it.
+
 **Listener teardown.** `vi.resetModules()` plus a dynamic `import()` re-runs
-`main.ts`'s top-level `addEventListener` calls (`window`, `canvas`, the
-`matchMedia` stub) on the same jsdom `window`/`document` every time,
-without removing the previous set — left unaddressed, a test file with many
-tests ends up with N accumulated listener sets firing per simulated event,
-which can pass by coincidence in a small file and fail confusingly later.
-Fix: before each reload, wrap `window.addEventListener` and
-`canvas.addEventListener` to record every registration, and after each test
-remove everything that was recorded and restore the original methods:
+`main.ts`'s top-level `window.addEventListener` calls on the same jsdom
+`window` every time, without removing the previous set — left unaddressed,
+a test file with many tests ends up with N accumulated listener sets
+firing per simulated event, which can pass by coincidence in a small file
+and fail confusingly later. Canvas listeners don't have this problem: the
+canvas node itself is destroyed and recreated by every `reload()` (it lives
+inside `#app`'s replaced `innerHTML`), so there's nothing stale to track
+there — only `window`, which persists across reloads, needs this:
 
 ```ts
-function trackListeners(target: EventTarget) {
+function trackWindowListeners() {
   const added: [string, EventListenerOrEventListenerObject][] = [];
-  const original = target.addEventListener.bind(target);
-  target.addEventListener = ((type, listener, opts) => {
+  const original = window.addEventListener.bind(window);
+  window.addEventListener = ((type, listener, opts) => {
     added.push([type, listener as EventListenerOrEventListenerObject]);
     return original(type, listener, opts);
-  }) as typeof target.addEventListener;
+  }) as typeof window.addEventListener;
   return () => {
-    for (const [type, listener] of added) target.removeEventListener(type, listener);
+    for (const [type, listener] of added) window.removeEventListener(type, listener);
+    window.addEventListener = original;
   };
 }
 ```
 
-Apply to `window` and to the canvas element (looked up after each reload,
-since it's recreated with `#app`'s innerHTML each time) in `beforeEach`;
-call the returned teardown function in `afterEach`.
+Call `trackWindowListeners()` in `beforeEach`, **before** the test body's
+`reload()` call (so it's already wrapping `addEventListener` when
+`main.ts`'s top-level code runs) — store the returned teardown function and
+call it in `afterEach`. The `afterEach` restore of `window.addEventListener`
+to `original` matters as much as the removals: without it, each
+`beforeEach` re-wraps an already-wrapped function, and the wrapping itself
+(not just the listeners) accumulates across tests.
 
 **`advanceTicks(n)`:** calls the stored `requestAnimationFrame` callback
 `n` times, incrementing the stub's `now` counter by 200ms between calls.
