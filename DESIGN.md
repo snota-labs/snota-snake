@@ -748,35 +748,40 @@ it first.
 
 **Files touched:** `package.json`, `package-lock.json`, `tsconfig.json`,
 new `biome.json`, new `vitest.config.ts`, new `.dockerignore`, `.gitignore`,
-new empty `tests/` directory, new empty `scripts/` directory.
+new `tests/` directory (with a `.gitkeep` placeholder — Git doesn't track
+empty directories, so without one this and `scripts/` below wouldn't
+actually appear in the commit despite this step claiming to add them), new
+`scripts/` directory (`.gitkeep` likewise, until step 3 adds real files to
+it).
 
 **Dependencies.** Add as devDependencies: `vitest`, `jsdom`,
-`@biomejs/biome`, `playwright`. `playwright` is a screenshot driver only —
-step 3's `scripts/screenshots.mjs` calls its `chromium` launcher directly;
-it is deliberately never wired in as a test runner (Alternatives §3 rejects
-Playwright as a test runner; this doesn't contradict that).
-
-**Playwright vs. the Docker build.** `playwright`'s install normally
-downloads a Chromium binary via a postinstall script. The Dockerfile's build
-stage runs `npm ci` (no `--omit=dev`), so without intervention every
-`docker build` would trigger that download inside a discarded build stage —
-wasted time at best, a build failure at worst if the build environment has
-no network egress to Playwright's CDN. Add one line to the Dockerfile's
-build stage, immediately before `RUN npm ci`:
-
-```dockerfile
-ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-```
-
-This is a narrow build-tooling correctness fix — it changes nothing about
-how the app is served or configured at runtime — and is treated as outside
-the intent of the Security NFR's "no deployment-layer config changes"
-Non-Goal, which is about not doing security-hardening work on nginx/Docker,
-not a blanket freeze on ever touching either file. Flagged here explicitly
-since it's the one place this plan touches `Dockerfile`. On a real
-development machine (never inside Docker or CI), browsers are installed
-once with `npx playwright install chromium`, documented in step 3 and the
-README (step 25).
+`@biomejs/biome`, `playwright-core`. `playwright-core` — not the full
+`playwright` package — deliberately: it exposes the identical `chromium`
+launcher API step 3's `scripts/screenshots.mjs` needs
+(`chromium.launch()`), but unlike `playwright`, its install has **no
+postinstall Chromium download**. That sidesteps a real problem the full
+package would create: the Dockerfile's build stage runs `npm ci` with full
+devDependencies (no `--omit=dev`), and CI's `verify` job (step 5) does too
+— either one, given the full `playwright` package, would trigger a
+~300MB browser download inside a stage that immediately discards it,
+costing build time at best and failing outright at worst in a build
+environment with no network egress to Playwright's CDN. `playwright-core`
+makes the question moot everywhere at once, rather than patching it
+per-`npm ci`-call-site — and it does so without editing `Dockerfile` or
+`nginx.conf` at all, which the Security NFR's Non-Goal excludes from this
+plan's scope as a blanket, file-identity-based exclusion ("no changes to
+deployment-layer config (nginx, Docker)... this doc doesn't address that
+layer at all"), not one scoped to security-hardening changes specifically —
+so a workaround that avoids touching either file is preferable to one that
+argues its way around the Non-Goal's wording. `playwright-core` has no
+bundled CLI, so it can't itself run `playwright install`; on a real
+development machine (never Docker or CI, where the screenshot script never
+runs), install a browser once with `npx playwright install chromium` — 
+`npx` fetches the full `playwright` package's CLI temporarily to do this
+without adding it as a project dependency. Documented again in step 3 and
+the README (step 25). This is deliberately never wired in as a test runner
+either way (Alternatives §3 rejects Playwright as a test runner; this
+doesn't contradict that).
 
 **Where tests live.** A sibling `tests/` directory, not under `src/`.
 Widen `tsconfig.json`'s `include` from `["src"]` to `["src", "tests"]`, so
@@ -978,8 +983,8 @@ from JS, so viewport size alone cannot select the touch layout.
 | tablet-landscape | 1024×768 |
 | desktop | 1440×900 |
 
-**Fixed baseline set — 18 shots, not the full 5-screen × 2-mode × 7-viewport
-cross product** (which would be 70 images compared by eye, and would in
+**Fixed baseline set — 18 shots, not the full 5-screen × 2-mode × 6-viewport
+cross product** (which would be 60 images compared by eye, and would in
 practice get silently skipped, worse than an honest smaller set):
 
 *Touch mode (10):* start, menu (reached via `Escape` mid-round, so
@@ -990,7 +995,7 @@ phone-small-landscape and at tablet-landscape (the rotate-nudge case — these
 two confirm the deliberately-unoptimized landscape look is still present,
 not "fixed").
 
-*Keyboard mode (8):* start, menu, playing-1P, playing-2P, and gameOver, all
+*Keyboard mode (7):* start, menu, playing-1P, playing-2P, and gameOver, all
 at desktop; playing-1P at tablet-landscape (an external keyboard paired
 with a tablet) and at phone-small-portrait (a paired keyboard on a phone) —
 these last two are the input-mode × viewport combinations a
@@ -1033,8 +1038,9 @@ the visual baseline (step 3) had to exist before this sweep, not after: a
 format-only commit is the first thing in the plan capable of silently
 moving a pixel, and this is the first opportunity to prove it didn't.
 
-**(b) Rule triage.** Run `npm run lint`. `main.ts` has roughly 20 non-null
-assertions (`document.querySelector<...>()!`) that will trigger Biome's
+**(b) Rule triage.** Run `npm run lint`. `main.ts` has 16 non-null
+assertions (15 `document.querySelector<...>()!` calls plus
+`canvas.getContext("2d")!`) that will trigger Biome's
 `noNonNullAssertion`-style rule (exact rule name depends on the Biome
 version installed at step 1); there will likely be others. For each rule
 that fires: either fix the flagged code (preferred where the fix is
