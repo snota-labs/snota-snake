@@ -652,129 +652,401 @@ a config module the way JS-built markup can).
 
 ### 0. How to execute this plan
 
-*Note: ground rules stated once, applying to every step.*
+**Branching and merging.** All work happens on the `production-grade-rework`
+branch already checked out in this repo. There are no intermediate merges
+into `main` — the single PR opens at step 25 and merges only after that
+step's review criteria are met. Because nothing merges early, `main`
+permanently represents "before": every baseline this plan needs (screenshot
+sets, characterization tests) is captured by building from `main`, and none
+of those artifacts has to be preserved across the weeks this project may sit
+idle — they're always re-derivable.
 
-- *Single long-lived `production-grade-rework` branch, one PR at the end, no
-  intermediate merges to `main`. Because nothing merges, `main` permanently
-  **is** the "before" state — baselines are re-capturable from it at any
-  time, so no screenshot artifact has to survive weeks of interruption.*
-- ***Execution model, per the Working Agreement above:** each step (or, for
-  the largest — 14, 16, 26 — each natural sub-chunk within it) is coded by a
-  worktree-isolated subagent; the diff is reviewed and folded onto the
-  long-lived branch the same way a stranger's PR would be, before the next
-  step starts. Research/investigation sub-tasks (e.g. step 6's spike) use a
-  no-edit agent first. This is internal to the branch — it does not create
-  extra PRs and doesn't conflict with "one PR at the end."*
-- *Definition of done for a step: `biome check` + typecheck + unit tests +
-  `npm run build` green, **plus the runtime smoke check from step 2** (a
-  build passing proves nothing here — `main.ts` does all its work at import
-  time, so a throw leaves every static check green and the page blank).
-  Steps 1–2 predate the smoke check; stated as an explicit exception. This
-  applies at each step's *final* commit — a step may pass through red
-  intermediate commits (step 16 does), it just can't leave one behind.*
-- *Every step ends green, playable, and committed. One commit per step
-  minimum; commits are the rollback granularity, so the PR merges with a
-  merge commit or rebase, never squashed.*
-- ***Abandonment clause:** the project can stop between any two steps. Each
-  step closes with a one-line "where I am / what's next" appended to the
-  step-23 list, so resuming weeks later doesn't require re-deriving state.*
-- ***Opportunistic-fix rule:** any UX fix spotted mid-step is appended to
-  step 23's list in this document and never applied inline — otherwise it
-  contaminates characterization-test and screenshot diffs. The list lives in
-  step 23's subsection, on the branch, committed.*
-- ***Decisions register:** the human decisions this plan depends on, batched
-  here so they can be answered once rather than stalling several separate
-  steps. Already answered: repo goes public with branch protection (step 5);
-  `resetRound`/`startGame`/`startNextRound`/`showMenuScreen`/`continueGame`
-  get the same core-state-vs-shell-side-effect split treatment as `endGame`
-  (step 16) — five functions, not four: `startNextRound` shares `resetRound`
-  with `startGame` but is a distinct top-level transition (called from the
-  overlay's "Next round"/"Try again" and Space/Enter on game-over, not the
-  start screen) and needs the same naming, not an assumption that fixing
-  `resetRound` covers it; two DOM writes inside `applyInputMode()` — the
-  `documentElement.dataset.inputMode` write and the `aria-pressed` sync on
-  the toggle buttons — are both written by a single named `dom.ts` setter
-  that `input.ts` calls after computing the mode, not written directly by
-  `input.ts` (step 14); the `iosInstallNote.hidden` write gets the same
-  treatment — a `dom.ts` setter, called from `input.ts` after
-  `shouldShowIosInstallNote()` (step 14/19). Still open, needed before the
-  step named: delete-or-keep `stripModeQuery` (step 19), the theme-color
-  mismatch reconciliation (step 23).*
+**Execution model.** Per the Working Agreement at the top of this document,
+each step below (or, for the three largest — 14, 16, and 26 — each natural
+internal chunk within it) is implemented in a disposable git worktree
+branched from the current tip of `production-grade-rework`. The engineer
+(or subagent) working the worktree gets that step's full spec below, plus
+pointers to the specific existing code it touches, commits its work there,
+and the resulting diff is reviewed the same way a stranger's PR would be
+before folding those commits onto `production-grade-rework` and discarding
+the worktree. Investigation that doesn't involve writing code (e.g., if step
+6's feasibility spike needs exploratory reading before any harness code is
+written) uses a no-edit agent first. This machinery is internal to the
+branch: it produces no additional PRs and doesn't conflict with "one PR at
+the end."
+
+**Definition of done, every step's final commit:**
+
+- `npm run lint` (Biome) green — except steps 1–3, where lint is allowed to
+  stay red until step 4 cleans it up, by design (see step 4).
+- `npm run typecheck` green.
+- `npm run test` green, including whatever suite exists at that point in the
+  plan.
+- `npm run build` green.
+- `docker build .` succeeds (checked locally at minimum; wired into CI at
+  step 5).
+- The runtime smoke check introduced at step 2, green. Steps 1 and 2 predate
+  this and are an explicit, stated exception — there's nothing to
+  smoke-check until step 2 itself exists.
+- At least one commit; the step's *final* commit satisfies every item above.
+  A step is allowed to pass through red intermediate commits — step 16
+  explicitly does — but it can never end on one.
+
+**Rollback granularity.** Commits are the unit of rollback for this branch.
+This is why step 25's PR merges with a merge commit or rebase, never a
+squash: squashing would collapse 26 steps' worth of individually-revertible
+commits into one, defeating the point of keeping them small.
+
+**Abandonment clause.** This is a hobby project — work may pause between any
+two steps for any length of time. Every step, on completion, appends one
+line to a running log kept at the top of step 23's subsection (a "where
+things stand / what's next" log, separate from that step's opportunistic-fix
+list below it). Resuming after a gap means reading that log and the next
+step's spec below, not reverse-engineering intent from the diff.
+
+**Opportunistic-fix rule.** A small UX or rough-edge improvement noticed
+while working any step is never applied inline. It's appended to step 23's
+list with a one-line description and where it was noticed, and left alone
+until step 23. Applying it inline would mix an unrelated, unreviewed change
+into that step's characterization-test and screenshot diffs, defeating the
+attribution those exist to provide.
+
+**Decisions register.** Human decisions this plan depends on, batched here
+so each is answered once instead of stalling whichever step happens to hit
+it first.
+
+*Already answered, recorded here for traceability:*
+
+- The repo goes public, with branch protection blocking direct pushes to
+  `main` (exception: `ngrims`) — step 5.
+- `resetRound`, `startGame`, `startNextRound`, `showMenuScreen`, and
+  `continueGame` each split into a core-state-mutation half (moving to
+  `game-logic.ts`) and a DOM-facing half (moving to `dom.ts`) — the same
+  treatment `endGame` gets. Core halves land at step 16, DOM halves at step
+  14. `startNextRound` is named as a fifth function, separate from
+  `resetRound`/`startGame`, because it's a distinct top-level transition
+  (reachable from the overlay's "Next round"/"Try again" and Space/Enter on
+  game-over) that happens to call `resetRound` under different surrounding
+  state than `startGame` does.
+- `applyInputMode()`'s two DOM writes — `documentElement.dataset.inputMode`
+  and the `aria-pressed` sync on the input-mode toggle buttons — are made by
+  one named `dom.ts` setter, `setInputModeUI(mode)`, called from `input.ts`
+  after it computes the mode; `input.ts` never writes either directly. The
+  iOS install note's visibility gets the equivalent treatment via
+  `setIosInstallNoteVisible(visible)`. Both setters are defined at step 14
+  and called from step 19.
+
+*Still open — resolve before the step named:*
+
+- Delete or keep `stripModeQuery()` (it strips a `?players=` query
+  parameter that nothing in the app currently reads) — step 19.
+- Whether to reconcile `index.html`'s `<meta name="theme-color"
+  content="#111827">` with the PWA manifest's `#101318`, and if so which
+  value wins — step 23.
 
 ### 1. Tooling baseline: Vitest, Biome, Playwright, npm scripts
 
-*Note: devDeps (`vitest`, `jsdom`, `@biomejs/biome`, `playwright` — the last
-as a screenshot driver only, explicitly not a test runner, so it doesn't
-contradict Alternatives §3), `biome.json`, `vitest.config.ts`,
-`test`/`lint`/`format`/`typecheck`/`screenshots` scripts, Node version
-pinned so local and CI agree, initial `npm audit` (Playwright is a large
-tree — find an unacceptable advisory now, not fifteen steps in). Decide
-where tests live: `tsconfig.json` is `include: ["src"]` and the Dockerfile
-does `COPY . .` + `npm run build` (`tsc && vite build`), so tests under
-`src/` get typechecked inside the production image — pick a location, wire
-the types, add `.dockerignore` if needed, and verify `docker build` still
-succeeds. `.gitignore` for `.claude/` lands here. **Lint is allowed to be
-red at the end of this step** — cleaning it is step 4, deliberately after
-the visual baseline.*
+**Files touched:** `package.json`, `package-lock.json`, `tsconfig.json`,
+new `biome.json`, new `vitest.config.ts`, new `.dockerignore`, `.gitignore`,
+new empty `tests/` directory, new empty `scripts/` directory.
+
+**Dependencies.** Add as devDependencies: `vitest`, `jsdom`,
+`@biomejs/biome`, `playwright`. `playwright` is a screenshot driver only —
+step 3's `scripts/screenshots.mjs` calls its `chromium` launcher directly;
+it is deliberately never wired in as a test runner (Alternatives §3 rejects
+Playwright as a test runner; this doesn't contradict that).
+
+**Playwright vs. the Docker build.** `playwright`'s install normally
+downloads a Chromium binary via a postinstall script. The Dockerfile's build
+stage runs `npm ci` (no `--omit=dev`), so without intervention every
+`docker build` would trigger that download inside a discarded build stage —
+wasted time at best, a build failure at worst if the build environment has
+no network egress to Playwright's CDN. Add one line to the Dockerfile's
+build stage, immediately before `RUN npm ci`:
+
+```dockerfile
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+```
+
+This is a narrow build-tooling correctness fix — it changes nothing about
+how the app is served or configured at runtime — and is treated as outside
+the intent of the Security NFR's "no deployment-layer config changes"
+Non-Goal, which is about not doing security-hardening work on nginx/Docker,
+not a blanket freeze on ever touching either file. Flagged here explicitly
+since it's the one place this plan touches `Dockerfile`. On a real
+development machine (never inside Docker or CI), browsers are installed
+once with `npx playwright install chromium`, documented in step 3 and the
+README (step 25).
+
+**Where tests live.** A sibling `tests/` directory, not under `src/`.
+Widen `tsconfig.json`'s `include` from `["src"]` to `["src", "tests"]`, so
+`npm run typecheck` and the `tsc` half of `npm run build` cover test files
+too. This is safe for the production bundle: `vite build` only bundles what
+`index.html`/`src/main.ts` actually import, so `tests/` never ends up in
+`dist` regardless of tsconfig `include`. Add `.dockerignore`:
+
+```
+node_modules
+dist
+.git
+.claude
+tests
+scripts
+.screenshots
+*.md
+```
+
+Excluding `tests/` from the Docker build context means the Docker image's
+own `tsc` pass only ever sees `src/` (TypeScript silently skips `include`
+globs that match no files — this is not an error). That's the desired
+split: the production image build gates on `src/` compiling; test-file
+type-correctness is already gated by the local/CI `npm run typecheck`,
+which does have `tests/` in its working tree.
+
+**`vitest.config.ts`:**
+
+```ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    environment: "jsdom",
+    include: ["tests/**/*.test.ts"],
+    passWithNoTests: true,
+  },
+});
+```
+
+`passWithNoTests: true` lets `npm run test` succeed with zero test files
+present (true right after this step; step 6 adds the first ones), avoiding a
+throwaway placeholder test that would need remembering to delete later.
+`globals` is left at its default (`false`): test files import `describe`,
+`it`, `expect` explicitly from `"vitest"` rather than relying on injected
+globals — more explicit, no extra tsconfig `types` entry needed.
+
+**`biome.json`:** initialize with `npx @biomejs/biome init`, then set
+formatter and linter both enabled, `include`/`ignore` covering
+`src/**`, `tests/**`, `scripts/**`, `*.json`, `*.css`, excluding
+`dist/**`, `node_modules/**`, `.screenshots/**`. Rule triage (which lint
+rules are green vs. suppressed) is step 4's job, not this one.
+
+**npm scripts** (`package.json`):
+
+```json
+"scripts": {
+  "dev": "vite --host 127.0.0.1",
+  "build": "tsc && vite build",
+  "preview": "vite preview --host 127.0.0.1",
+  "test": "vitest run",
+  "test:watch": "vitest",
+  "lint": "biome check .",
+  "format": "biome format --write .",
+  "typecheck": "tsc --noEmit -p tsconfig.json",
+  "screenshots": "node scripts/screenshots.mjs"
+}
+```
+
+**Node version.** Add `.nvmrc` at the repo root containing `24` (matching
+the Dockerfile's `node:24-alpine`), and add `"engines": { "node": ">=24" }`
+to `package.json`. Step 5's CI workflow reads `.nvmrc` via
+`actions/setup-node`'s `node-version-file` input, so local, CI, and Docker
+all agree without three separate places to update later.
+
+**`.gitignore`:** add `.claude/` (the stray worktree registration currently
+untracked in this checkout) and `.screenshots/` (step 3's output directory —
+baselines are regenerated on demand from `main`, per step 0, not committed).
+
+**`npm audit`:** run `npm audit` (full tree, dev included — `playwright` is
+large) now, not fifteen steps in when a Vitest/jsdom/Biome/Playwright
+advisory would be a much more disruptive discovery. Document any accepted
+exceptions inline in this step's write-up; the Security NFR requires either
+a clean audit or explicitly accepted exceptions, not silence.
+
+**Exit criteria:**
+
+- `npm ci && npm run test && npm run typecheck && npm run build` all
+  succeed on a clean checkout.
+- `docker build .` succeeds locally, and the build-stage log shows no
+  Playwright browser download attempt.
+- `npm run lint` may be red — expected, closed at step 4.
+- `npm audit` run and its output recorded (clean, or exceptions named).
 
 ### 2. Preview publish and runtime smoke check, proven on unmodified code
 
-*Note: prove the preview pipeline now, against code we haven't touched, so
-it isn't first exercised on the day it becomes the release gate.
-`vite.config.ts` hardcodes `base: "/snake/"`, so a default build published
-at `/_preview/snake/` would load **production** JS (the human would sign off
-on unchanged code) and register a service worker claiming `/snake/`. Specify
-the `--base=/_preview/snake/` build, verify asset paths resolve and SW scope
-is the preview path. Publish with `_meta.json` per the established preview
-convention. **Shared-origin protocol:** preview and prod share `localStorage`,
-so every preview visit writes real `snota-snake-best`/`snota-snake-input-mode`
-values — record the true prod values here before the first publish, and note
-that step 26's "existing user's score survives" check must run from a browser
-profile that never loaded `/_preview/`, or it passes vacuously. Also lands
-`--smoke`: load the published build, assert zero console errors/unhandled
-rejections, `.shell` present, `#board` non-blank. Step 0 makes this a
-per-step exit criterion from here on.*
+Prove the preview-and-smoke pipeline now, against `main`'s untouched code,
+so it is never first exercised on the day it becomes the release gate.
+
+**The base-path problem.** `vite.config.ts` hardcodes `base: "/snake/"`. A
+default build published at `https://snotalabs.com/_preview/snake/` would
+therefore load asset paths rooted at `/snake/` — i.e., **production's** JS —
+meaning a human reviewing the preview would actually be looking at the live
+app and unknowingly signing off on unchanged code. It would also register a
+service worker whose scope is `/snake/`, colliding with the real one. Build
+with the base overridden for preview:
+
+```bash
+npx vite build --base=/_preview/snake/
+```
+
+**Publish**, following the established manual-preview convention (per this
+project's hosting setup): `rsync -a --delete` the resulting `dist/` into
+`/srv/snotalabs/root/site/_preview/snake/` on `eleven`, and drop a
+`_meta.json` alongside it recording commit SHA, branch, publisher, and
+timestamp.
+
+**Verify the publish, once, against unmodified code:**
+
+- Load `https://snotalabs.com/_preview/snake/` and confirm every asset
+  request resolves under `/_preview/snake/` (open the network panel; there
+  should be zero requests to `/snake/assets/...`).
+- Confirm the registered service worker's scope is `/_preview/snake/`, not
+  `/snake/` (DevTools → Application → Service Workers).
+
+**Shared-origin protocol.** Preview and production are the same origin
+(`snotalabs.com`), so they share `localStorage`. Every preview visit writes
+real `snota-snake-best` / `snota-snake-input-mode` values. Before the first
+publish under this plan, record the current production values of both keys
+somewhere durable (e.g., in this step's completion note in step 23's log).
+Step 26's "an existing user's stored best score survives" check must be run
+from a browser profile that has never loaded `/_preview/snake/` — otherwise
+it would trivially pass against a value this very pipeline already
+overwrote.
+
+**`--smoke` mode.** Add a second entry point to `scripts/screenshots.mjs`
+(or a small sibling script, `scripts/smoke.mjs` — whichever keeps
+`screenshots.mjs` from growing two unrelated responsibilities; decide at
+implementation time and note the choice) that:
+
+- launches the published preview URL in headless Chromium,
+- fails if any `console.error`, uncaught exception, or unhandled promise
+  rejection is observed within 3 seconds of load,
+- fails if `.shell` is not present in the DOM,
+- fails if `#board`'s canvas is entirely one solid color (a cheap proxy for
+  "nothing was drawn" — sample a handful of pixels via
+  `page.evaluate(() => canvas.getContext("2d").getImageData(...))` and
+  assert they aren't all identical).
+
+Wire it as `npm run smoke -- <url>`. Step 0 makes this a required part of
+every step's exit criteria from here on; steps 1 and this one are the
+stated exception.
+
+**Exit criteria:**
+
+- A build with `--base=/_preview/snake/` published and manually verified
+  (asset paths, SW scope) against unmodified `main`.
+- Today's real `snota-snake-best`/`snota-snake-input-mode` values recorded.
+- `npm run smoke -- https://snotalabs.com/_preview/snake/` passes against
+  this unmodified build.
 
 ### 3. Visual baseline: screenshot harness and "before" capture
 
-*Note: `scripts/screenshots.mjs` (Playwright, committed, deliberately not in
-CI), run against `main`.*
+**File:** `scripts/screenshots.mjs` (Playwright, committed, deliberately
+excluded from CI per Alternatives §3 — this is a human-eyeballed tool, not
+an automated pass/fail gate). Output goes to `.screenshots/<label>/*.png`
+(gitignored per step 1), where `<label>` is `baseline` for this step's
+capture and `current` for every later re-shoot, so a before/after pair is
+always two directories away from a manual diff.
 
-- ***Matrix is screen × input-mode × viewport, not screen × viewport** —
-  `styles.css` has exactly one `@media` block (hover/pointer); all layout
-  switching is `:root[data-input-mode="touch"|"keyboard"]`, written from JS,
-  so a viewport-only matrix would shoot the keyboard layout five times and
-  never see the hand-tuned touch layout.*
-- ***Fix a specific set of ~14–18 shots, not the full cross product** (5
-  screens × 2 modes × 7 viewports is 70 images compared by eye — it will be
-  silently skipped, which is worse than an honest smaller set). Pair touch
-  mode with the phone/tablet viewports and keyboard mode with desktop plus
-  tablet landscape — **plus one touch+landscape and one keyboard+phone-portrait
-  shot**, since the input-mode toggle is an explicit manual override
-  (Requirements), so both combinations are ordinary reachable usage, not
-  edge cases, and no other layer of this plan (jsdom has no CSS box model)
-  can see a regression in either. Include phone landscape (the rotate-nudge
-  case step 23 confirms is preserved). Then state which subset each later
-  gate re-shoots.*
-- *Screens need scripted driving and seeded RNG: a lone 1P snake never dies,
-  and food is `Math.random`. Specify the `addInitScript` RNG override and
-  the key sequences per screen.*
-- *Include the two `[hidden]`-driven states the screen list misses:
-  `.ios-install-note` shown vs. hidden, and `continueButton.hidden`.*
+**Driving the app.** The script builds from `main` with
+`vite build --base=/tmp` (any base works locally — this isn't published)
+and serves it with `vite preview`, or drives `npm run dev` directly; either
+is fine since this never touches the preview slot. It uses
+`page.addInitScript()` before navigation to:
+
+- override `Math.random` with a seeded generator, so food placement (and
+  therefore snake paths driven by scripted key sequences) is deterministic
+  across runs;
+- optionally override `navigator.userAgent`/`platform` to force
+  `shouldShowIosInstallNote()` true, for the one shot that needs it.
+
+Screens are reached by scripted `page.keyboard.press(...)` sequences (e.g.
+`"1"` for 1-player start, arrow keys to move and collide for a
+`gameOver` shot, `Escape` to reach menu mid-round). `input-mode` is set by
+seeding `localStorage["snota-snake-input-mode"]` before navigation, not by
+viewport size — `styles.css` has exactly one `@media` block (hover/pointer);
+all real layout switching is driven by `:root[data-input-mode]`, written
+from JS, so viewport size alone cannot select the touch layout.
+
+**Viewports** (`page.setViewportSize`):
+
+| Label | Size |
+|---|---|
+| phone-small-portrait | 375×667 |
+| phone-small-landscape | 667×375 |
+| phone-large-portrait | 430×932 |
+| tablet-portrait | 768×1024 |
+| tablet-landscape | 1024×768 |
+| desktop | 1440×900 |
+
+**Fixed baseline set — 18 shots, not the full 5-screen × 2-mode × 7-viewport
+cross product** (which would be 70 images compared by eye, and would in
+practice get silently skipped, worse than an honest smaller set):
+
+*Touch mode (10):* start, menu (reached via `Escape` mid-round, so
+`continueButton` is visible), playing-1P, playing-2P, and gameOver, all at
+phone-small-portrait; playing-1P at phone-large-portrait and at
+tablet-portrait; playing-2P at tablet-portrait; playing-1P at
+phone-small-landscape and at tablet-landscape (the rotate-nudge case — these
+two confirm the deliberately-unoptimized landscape look is still present,
+not "fixed").
+
+*Keyboard mode (8):* start, menu, playing-1P, playing-2P, and gameOver, all
+at desktop; playing-1P at tablet-landscape (an external keyboard paired
+with a tablet) and at phone-small-portrait (a paired keyboard on a phone) —
+these last two are the input-mode × viewport combinations a
+viewport-only matrix would miss, included because the input-mode toggle is
+an explicit manual override per the Requirements, so both are ordinary
+reachable usage, not edge cases, and no other layer of this plan (jsdom has
+no CSS box model) can see a regression in either.
+
+**One targeted extra:** start screen, touch mode, phone-small-portrait,
+with the iOS-UA override — captures `.ios-install-note` in its visible
+state (the default start-screen shot above captures it hidden, the normal
+case on non-iOS).
+
+`continueButton`'s hidden state (reached fresh from the start screen,
+before any round has been played) is **not** separately screenshotted: the
+button's `hidden` attribute means nothing renders in its place, so there's
+no layout to verify beyond "is it in the DOM," which is a cheaper DOM
+assertion in step 8's suite than a screenshot.
+
+**Exit criteria:** all 18 PNGs present under `.screenshots/baseline/`,
+captured from unmodified `main`. State in this step's write-up which
+later gates (steps 4, 13+14, 18, 22, 24) re-shoot the full set versus a
+named subset.
 
 ### 4. Biome clean-up: format sweep, then rule triage
 
-*Note: two commits, one step. (a) `biome format --write` — mechanical, no
-semantic changes; `main.ts` has over-long lines at L331/L483/L593 and
-one-line block bodies at L496/L500, and `styles.css` is 739 lines of natively
-nested CSS with `color-mix`/`env()`/`dvh`. **Exit criterion: re-shoot step
-3's baseline set and confirm a zero diff** — which is exactly why this comes
-after the baseline, not before. (b) Rule triage until `biome check` is green
-repo-wide (~20 non-null assertions, plus whatever else fires), every
-suppression named with a reason. "Deferred and still red" is not an option:
-step 0 makes lint-green a per-step definition of done, and a permanently red
-baseline destroys the junior's ability to tell "expected red" from "I broke
-it."*
+Two commits, one step.
+
+**(a) Format sweep.** `npm run format` (`biome format --write .`) across
+`src/`, `tests/` (empty so far), and config files. Mechanical, no semantic
+changes — `main.ts` has over-long lines at L331, L483, L593 and one-line
+block bodies at L496, L500; `styles.css` is 739 lines of natively-nested
+CSS using `color-mix()`, `env()`, and `dvh`/`svh` units, none of which
+Biome's formatter restructures semantically, only whitespace/line-length.
+
+**Exit criterion for (a):** re-run `npm run screenshots` against this
+commit, output to `.screenshots/current/`, and diff every file against
+`.screenshots/baseline/` — expect **zero** differences. This is exactly why
+the visual baseline (step 3) had to exist before this sweep, not after: a
+format-only commit is the first thing in the plan capable of silently
+moving a pixel, and this is the first opportunity to prove it didn't.
+
+**(b) Rule triage.** Run `npm run lint`. `main.ts` has roughly 20 non-null
+assertions (`document.querySelector<...>()!`) that will trigger Biome's
+`noNonNullAssertion`-style rule (exact rule name depends on the Biome
+version installed at step 1); there will likely be others. For each rule
+that fires: either fix the flagged code (preferred where the fix is
+mechanical and risk-free), or suppress it in `biome.json` with a one-line
+reason comment next to the suppression. "Deferred, still red" is not an
+available third option — step 0 makes a green `npm run lint` part of every
+subsequent step's definition of done, and a lint baseline that's
+permanently red destroys the ability to tell "expected red" from "I broke
+something."
+
+**Exit criterion for (b):** `npm run lint` exits 0 repo-wide, and
+`biome.json` documents every suppression with a reason.
 
 ### 5. Make the repo public; CI workflow and branch protection
 
