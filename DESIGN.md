@@ -2947,95 +2947,371 @@ hasn't yet been ported per step 21) still passes.
 
 ### 21. Behavior test suite on the new seams; retire the transitional tests
 
-*Note: the Requirements' second testing bucket — screen transitions, HUD
-reflecting state, interactions producing the correct in-game effect — now
-written against the decomposed modules. Structured as **porting** step 8's
-characterization tests onto the new seams and deleting each original as it's
-ported, so retirement is this step's exit condition rather than a separate
-judgment call. Step 8's **accessibility assertions must be named as
-must-port** — they're in neither the "transitions/HUD/interactions" bucket
-nor the "gaps the Requirements name" bucket, so they'd otherwise be quietly
-dropped on retirement, and nothing else in the plan protects them. Closes
-with an audit mapping every Testability requirement to a named test file,
-and a check against step 8's `updateHud()` call-site table.*
+The refactor's entire premise is zero observable behavior change, which
+means most of step 8's suite doesn't need new assertions written against
+the decomposed app — it needs to be **moved** and confirmed still green,
+because the DOM/event-level behavior it checks is supposed to be identical.
+Step 6's harness (`reload()`, `advanceTicks`, the listener-teardown
+wrapper, the `Math.random` steering) doesn't change either: it always
+imported `../../src/main.ts` and drove the app through the DOM, and
+`main.ts` is still the entry point — now a thin orchestrator instead of a
+monolith, but the harness never depended on which.
+
+**Mechanical move:** `git mv tests/characterization/ tests/behavior/`.
+Run the full suite against the now-decomposed app. This *is* the port —
+there's no separate "new" suite coexisting with an "old" one to delete
+later; the six files (`screens.test.ts`, `hud.test.ts`, `overlay.test.ts`,
+`input.test.ts`, `a11y.test.ts`, `snapshot.test.ts`) become the permanent
+behavior suite in place.
+
+**Expected outcome: all six pass unchanged.** If any fails, that's a real
+regression introduced somewhere in steps 9–20 — the file and assertion
+that fails is a direct pointer to which module's behavior actually
+diverged, since every one of those steps claimed zero behavior change as
+its exit criterion.
+
+**`snapshot.test.ts` going forward.** The byte-identical `.shell.outerHTML`
+snapshot was specifically step 13's exit criterion. It's kept in the
+permanent suite as a cheap regression guard, with one caveat stated
+explicitly here so it isn't mysterious later: any future *legitimate*
+markup change will need to deliberately update this snapshot, not just
+happen to pass it — that's the tradeoff of keeping it rather than deleting
+it once its original purpose (step 13) is served.
+
+**Gap-fill, not a rewrite.** Step 8 already covered everything the
+Testability requirement names — screen transitions, HUD reflecting state,
+player interactions producing the correct effect, plus accessibility (a11y
+assertions are explicitly must-port, named again here so they can't be
+quietly dropped: every `aria-label`, `role="group"`, `aria-pressed`
+syncing, button count, `.turn-button` `disabled` state). The one thing
+worth strengthening now that modules are real: an explicit test walking
+step 8's `updateHud()` call-site table's seven semantic events — init,
+food-eating tick, round end, `startNextRound`, `startGame`,
+`showMenuScreen`, `continueGame` — each still visibly updates the HUD in
+the decomposed app, closing the loop on the artifact step 8 produced.
+
+**Requirement-to-test-file audit**, closing this step:
+
+| Testability requirement (Requirements section) | Test file(s) |
+|---|---|
+| Movement, wrap-around, collision (self/other/head-on) | `tests/game-logic-tick.test.ts` |
+| Scoring, leveling, shared 2P speed | `tests/game-logic-tick.test.ts` |
+| Input-queue-depth-drop fix | `tests/game-fixes.test.ts`, `tests/game-logic-helpers.test.ts` |
+| Two-player score can't overwrite single-player best | `tests/game-fixes.test.ts`, `tests/storage.test.ts` |
+| Screen transitions | `tests/behavior/screens.test.ts` |
+| HUD updates reflecting game state | `tests/behavior/hud.test.ts` |
+| Player interactions → correct in-game effect | `tests/behavior/input.test.ts`, `tests/input.test.ts` |
+| Accessibility preserved (aria-labels, focus-visible, keyboard operability) | `tests/behavior/a11y.test.ts` |
+
+**Exit criteria:** all behavior-suite files pass against the decomposed
+app; the table above is complete (every Requirements-section testability
+bullet has at least one row); `tests/characterization/` no longer exists
+as a directory (moved, not copied).
 
 ### 22. Zero-diff visual sweep
 
-*Note: the refactor is complete and, by construction, changed nothing a user
-can see. Re-shoot step 3's full baseline set. **Expected diff: zero** — any
-non-zero diff is a refactor regression attributable to steps 13–20, caught
-before step 23 starts deliberately changing pixels. This separation is the
-whole reason step 23's changes come last: without it, step 24 receives
-regressions and intended changes as one undifferentiated pile.*
+The refactor is complete and, by construction, should have changed nothing
+a user can see. Rebuild from the tip of this work, republish to the
+preview slot via step 2's pipeline, and re-run `npm run screenshots`
+against it, writing to `.screenshots/current/`.
+
+**Diff every one of the 18 shots** from step 3's `.screenshots/baseline/`
+against `.screenshots/current/`. **Expected diff: zero, across all 18.**
+Any non-zero diff at this point is a refactor regression attributable
+specifically to steps 13–20 (the only steps that touched DOM, CSS-adjacent
+attributes, or canvas drawing) — steps 21 hasn't changed any of that, only
+added tests. This is the separation step 23's ordering exists to protect:
+without a clean zero-diff checkpoint here, step 23's deliberate pixel
+changes and any lingering refactor regression would arrive at the final
+human gate (step 24) as one undifferentiated pile, with no way to tell
+which is which.
+
+**If any shot differs:** stop, identify which of steps 13/14/18 (the only
+DOM/CSS/canvas-touching steps) is responsible by inspecting that shot's
+screen and viewport, fix it there, and re-run this step's full sweep again
+before proceeding — don't patch forward into step 23's work with an
+unresolved regression still present.
+
+**Exit criteria:** 18/18 shots diff clean against the step-3 baseline.
 
 ### 23. Opportunistic UX and rough-edge fixes
 
-*Note: the list accumulated under step 0's rule — kept in this subsection,
-on the branch, appended to as we go, because an implicit list does not
-survive an interruption. Known members already: reconciling the
-`#111827`/`#101318` theme-color mismatch (changes mobile browser chrome
-tint) and any `stripModeQuery` deletion — the player-color reconciliation
-moved to step 9, since those values were already identical and needed no
-deliberate visual decision. Anything not on the list is out of scope. Each
-listed change also owns updating whichever step-21 tests it touches.
-Confirm the landscape rotate-nudge is deliberately preserved, not "fixed".*
+The list accumulated under step 0's opportunistic-fix rule across every
+prior step, applied now as deliberate, individually-reviewable changes —
+never applied inline mid-refactor, so refactor diffs stayed attributable
+throughout. Known members already, plus this step's own two decisions-
+register items closed out here:
+
+**1. Theme-color reconciliation** (open decisions-register item). Today
+`index.html`'s `<meta name="theme-color">` is `#111827`; the PWA
+manifest's `background_color`/`theme_color` are both `#101318`. Recommend
+`#101318` wins: it's already the value used in *two* places within the
+manifest (internally consistent with itself), while `#111827` is used in
+exactly one place — picking `#101318` also means the browser-chrome tint
+during the brief window before the PWA/service worker loads matches the
+tint of the installed, standalone app a user sees afterward, rather than
+flashing a different shade first. Concretely: set `config.ts`'s
+`INDEX_HTML_THEME_COLOR = "#101318"` (matching `MANIFEST_THEME_COLOR`,
+which could now collapse to one constant, but keeping both named is
+harmless and self-documents that they're intentionally equal, not
+coincidentally), update `index.html`'s `<meta name="theme-color"
+content="#101318">`, and re-run step 9's `check-config-sync` script — this
+is exactly the kind of drift that check exists to prevent from happening
+*again* after being fixed once. **This is a recommendation, not a
+unilateral decision** — the human reviewing this step's diff makes the
+final call; if `#111827` is preferred instead, invert which value config.ts
+and index.html get.
+
+**2. `stripModeQuery()` deletion** (open decisions-register item, step 19
+recommended deletion as dead code — confirmed here). Delete the function
+entirely; it was never carried into `input.ts` at step 19, so this is
+purely confirming step 19's call was correct and recording it, not new
+code to remove.
+
+**3. Player-color and gameplay-color centralization** — already done at
+step 9, not step 23 (moved there during drafting once it turned out those
+values needed no visual decision, only a config-ownership one). No action
+here; listed for completeness of "what's on this list and what moved off
+it."
+
+Anything not enumerated above is out of scope for this rework — no other
+opportunistic fixes were flagged during steps 1–22 as of this draft (if
+any surfaced during actual execution that this document doesn't yet know
+about, they're added here following step 0's rule, each with the same
+treatment: named, screenshotted if visual, tested if behavioral).
+
+**Each listed change also updates whichever step-21 behavior test it
+touches** (the theme-color change touches nothing test-observable — it's
+not part of any DOM assertion; `stripModeQuery`'s removal touches nothing
+either, since nothing in the behavior suite ever exercised the
+`?players=` param).
+
+**Landscape rotate-nudge, confirmed not "fixed."** No landscape-specific
+CSS exists today and none is added here — the cramped, unoptimized
+landscape look on phones/tablets is a deliberate scope exclusion (per the
+Requirements' visual-stability section), not a bug this step quietly
+resolves. Step 24's human checklist re-confirms this explicitly.
+
+**Exit criteria:** both decisions-register items closed (code changed,
+`check-config-sync` re-run and passing); the list in this section is the
+complete, final record of every deliberate visual/behavioral change made
+outside the mechanical refactor.
 
 ### 24. Final visual verification and human browser gate
 
-*Note: re-shoot the affected subset. **Expected diff: exactly step 23's
-list, item by item** — nothing else. Then publish to the preview slot and
-hand to the human, with an explicit checklist covering what automation
-can't see: keyboard-only tab through every screen with a visible focus ring;
-speed ramp and turn latency (step 17 argued this step should be "confirm the
-shell refactor didn't break feel" — the checklist has to actually ask); a
-rotate-to-landscape pass in touch mode confirming controls still work, not
-just that the cramped look is preserved (distinct from step 23's item); PWA
-install; service-worker update path for an existing install; the iOS note;
-legacy `localStorage` keys read back from a clean profile per step 2's
-protocol. Names the browser matrix the compatibility requirement implies —
-Chrome/Firefox/Edge desktop, iOS Safari, Android Chrome — and ties the
-iOS-note and install items to the iOS row. **Must state the failure branch:**
-where a fix belongs when the human finds something, and what gets re-run and
-republished.*
+**Re-shoot the affected subset** — for this rework, that's the start
+screen (theme-color's `<meta>` tag isn't captured in any screenshot
+directly, since it affects browser chrome outside the page, not rendered
+content; no screenshot re-shoot is actually needed for item 1). Re-run the
+full 18-shot sweep anyway, since it's cheap relative to the confidence it
+buys at the final gate. **Expected diff: none** — item 1 (theme-color) and
+item 2 (`stripModeQuery` deletion) are both invisible to this screenshot
+matrix by construction (neither changes rendered page content), so a truly
+clean diff here is the expected, correct outcome, not a sign nothing
+happened.
+
+**Publish** to the preview slot via step 2's pipeline.
+
+**Human checklist**, covering what no automation in this plan can see:
+
+- **Keyboard-only pass:** tab through every screen (start, playing, menu,
+  game over) using only the keyboard; confirm a visible focus ring follows
+  focus at every stop, and every interactive element is reachable.
+- **Feel check**, repeating step 17's items now that the shell refactor
+  (steps 18–20) is also done: speed ramp still perceptible, turns still
+  feel immediate, mashing turns for ~5 seconds doesn't produce a
+  self-driving snake.
+- **Landscape, touch mode:** rotate a phone/tablet to landscape with touch
+  controls active; confirm the controls still *work* (not just that the
+  cramped look is preserved — that's step 23's separate confirmation; this
+  is functional, not aesthetic).
+- **PWA install:** install the app from this preview build on at least one
+  real device; confirm it launches standalone.
+- **Service-worker update path:** with a prior version already installed
+  (if available from an earlier checkpoint), confirm the update is picked
+  up on the second load after publishing this build
+  (`registerType: "autoUpdate"`'s documented behavior).
+- **iOS install note:** on an iOS device, not already installed, confirm
+  the note appears; on an already-installed iOS PWA, confirm it doesn't.
+- **Legacy `localStorage` keys:** from a browser profile that has never
+  loaded `/_preview/snake/` (per step 2's protocol), confirm an existing
+  best score set before this rework began is still read correctly.
+- **Browser matrix:** repeat the core flows (start a round, play briefly,
+  reach game over) on Chrome, Firefox, and Edge desktop, iOS Safari, and
+  Android Chrome — the compatibility Requirement's named target set.
+
+**Failure branch, stated explicitly.** If the human finds something: file
+it against whichever step actually owns the affected code (a timing issue
+→ step 16 or 20; a visual regression → step 13/14/18; an accessibility gap
+→ step 8/21's assertions were incomplete, fix the assertion too, not just
+the code). Fix it there, re-run that step's own exit criteria, then re-run
+step 22's zero-diff sweep (to confirm the fix didn't introduce a new
+regression) and this step's re-shoot and checklist again from the top —
+this step doesn't close on a partial pass.
+
+**Exit criteria:** every checklist item confirmed; screenshot diff clean;
+no open findings.
 
 ### 25. Final hygiene pass and open the PR
 
-*Note: README update (test/lint/screenshot commands), final `npm audit`,
-delete the Working Agreement section from this doc, remove the stale agent
-worktree (`git worktree remove` + branch delete + `prune`, not `rm -rf`,
-which leaves a broken registration). Then the PR: what the description must
-contain, review request to `ngrims`, how mid-flight review findings are
-handled (which step owns the fix, what gets re-verified), merge criteria,
-and merge strategy — merge commit or rebase, never squash, since step 0
-makes commits the rollback granularity.*
+**README** (`README.md`): add sections for running tests (`npm run test`),
+linting (`npm run lint`, `npm run format`), typechecking (`npm run
+typecheck`), and capturing screenshots (`npm run screenshots`) — today's
+README only documents `npm install`/`npm run dev`/`npm run build`/Docker.
+
+**Final `npm audit`:** re-run; compare against step 1's initial recording —
+confirm still clean or exceptions still accepted, not silently stale.
+
+**Delete the Working Agreement section** from the top of this document (the
+`⚠️ Working Agreement (temporary — delete once both sides have it
+memorized)` block) — its job (documenting the phase-by-phase process for
+writing this document) is done once this document is complete.
+
+**Remove the stale agent worktree:**
+
+```bash
+git worktree remove --force .claude/worktrees/agent-ad65e935d735944a4
+git branch -D worktree-agent-ad65e935d735944a4
+git worktree prune
+```
+
+(Sequenced after step 1's `.gitignore` addition for `.claude/` — a plain
+`rm -rf` on an already-registered worktree leaves a broken registration in
+`.git/worktrees/`; the commands above properly deregister it first.)
+
+**Open the PR:**
+
+- Title: something like "Production-grade rework: functional core /
+  imperative shell, tests, CI, config centralization."
+- Description contains: a summary pointing at this document (`DESIGN.md`)
+  as the design record, the two required bug fixes called out by name
+  (best-score overwrite, dropped-turn queue cap), a note that this is a
+  large single PR by deliberate choice (per the human's direction at the
+  start of this design phase — one branch, one PR, human-tested via
+  preview before merge, not split into incremental PRs), and a link to
+  the final preview verification (step 24).
+- Review requested from `ngrims`.
+- **Mid-flight review findings:** if `ngrims` requests changes, the fix
+  lands as a new commit on the same branch (not a rewrite of history —
+  step 0's rollback-granularity rule still applies), whichever of steps
+  1–24's exit criteria are affected gets re-run, and if the fix touches
+  anything visual, step 22's zero-diff sweep (or step 24's checklist, if
+  the fix is itself a deliberate visual change) runs again before
+  re-requesting review.
+- **Merge criteria:** CI green (the `verify` job, required by the step-5
+  ruleset), `ngrims`'s approval, step 24's checklist fully passed with no
+  open findings.
+- **Merge strategy:** merge commit or rebase — **not** a squash merge, per
+  step 0: squashing would collapse every step's individually-revertible
+  commit into one, defeating the rollback granularity this whole plan was
+  built around.
+
+**Exit criteria:** PR open, all items above addressed, CI green, review
+requested.
 
 ### 26. Release rehearsal, production deploy, and rollback
 
-*Note: **rehearse before deploying** — the human-tested artifact and the
-deployed artifact are different builds on different servers (preview is
-`--base=/_preview/snake/` on the preview infra; prod is a `/snake/` build
-behind this repo's `nginx.conf`, whose location blocks — `/assets/`,
-`/icons/`, `= /manifest.webmanifest`, the `sw.js` no-cache rule, the
-`try_files … /index.html` fallback against workbox `navigateFallback` — are
-never exercised anywhere else in the plan). So: `docker build` the merge
-commit, run it locally, load it through the path shape prod uses, run the
-step-2 smoke check plus an SW-scope assertion and the step-10 legacy-key
-bundle grep, then deploy **that exact image digest** rather than rebuilding.
-Prod currently runs `snotalabs-snake:latest` and predates the SHA-tag
-requirement — retag here, and state plainly that retagging is a deploy
-procedure choice, not an edit to `Dockerfile`/`nginx.conf`, so the "no
-deployment-layer config changes" Non-Goal still holds. Verify live: install,
-the update path for existing installs (`registerType: "autoUpdate"` means an
-already-installed client typically shows the new build on the **second**
-load — the acceptance criterion needs that number in it), and a stored best
-score surviving. **Rollback section must state what rollback does not
-undo:** `cleanupOutdatedCaches: true` deletes the previous precache on
-update, so rolled-back clients re-download and a client mid-update can 404
-on hashed assets; a container swap doesn't roll back an installed service
-worker, so there's a propagation window; and it cannot recover
-`localStorage` if step 10's keys drifted. "Downtime: seconds" applies to the
-origin, not to installed PWAs. **Actually exercise a rollback during the
-rehearsal** — not just document its caveats — so the human's first real
-rollback isn't also their first attempt at running the commands. Finally:
-unpublish the preview slot and document unregistering its service worker,
-which is otherwise left installed on the human's real devices indefinitely.*
+**Rehearse before deploying** — the human-tested artifact (step 24's
+preview) and the artifact about to go to production are different builds
+on different servers. Preview is a `--base=/_preview/snake/` build served
+from the preview infrastructure; production is a `base: "/snake/"` build
+served from this repo's own `Dockerfile`/`nginx.conf` — whose location
+blocks (`/assets/`, `/icons/`, the `sw.js`/`registerSW.js` no-cache rule,
+`= /manifest.webmanifest`, the `try_files ... /index.html` fallback against
+workbox's `navigateFallback: "index.html"`) have not been exercised
+anywhere else in this plan.
+
+**Rehearsal, once the PR (step 25) is merged:**
+
+```bash
+docker build -t snota-snake:$(git rev-parse --short HEAD) .
+docker run --rm -p 8081:80 snota-snake:$(git rev-parse --short HEAD)
+```
+
+Load `http://localhost:8081/` (matching the shape `nginx.conf`'s
+`location /` block actually serves — not `/snake/`, since that path prefix
+is a Caddy-level routing concern on the real host, not baked into this
+container's nginx config). Confirm: `/assets/*` and `/icons/*` resolve and
+carry `Cache-Control: public, immutable`; `/manifest.webmanifest` resolves
+with `Cache-Control: no-cache` and `Content-Type:
+application/manifest+json`; `/sw.js` resolves with `Cache-Control:
+no-cache`; run step 2's `--smoke` check against this local container; run
+an SW-scope assertion (registers at the container's root, no
+`/_preview/`/`/snake/` prefix confusion possible here since there's no
+`base` mismatch at this layer); run a bundle grep for the literal strings
+`snota-snake-best` and `snota-snake-input-mode` against the built
+`dist/assets/*.js` inside the image, confirming step 10's key composition
+survived the full pipeline unchanged.
+
+**Deploy that exact image**, not a rebuild — retag and push the same
+digest just verified:
+
+```bash
+docker tag snota-snake:$(git rev-parse --short HEAD) <registry>/snota-snake:$(git rev-parse --short HEAD)
+docker push <registry>/snota-snake:$(git rev-parse --short HEAD)
+```
+
+Production currently runs `snotalabs-snake:latest`, predating the
+SHA-tagged-image requirement adopted for other snota-labs deploys — this
+is the point where it catches up. State plainly: retagging is a deploy
+*procedure* choice made at deploy time, not an edit to `Dockerfile` or
+`nginx.conf` — the "no changes to deployment-layer config" Non-Goal still
+holds, since neither file changes.
+
+On the host: swap the running container to the new tag (per this project's
+established container-swap procedure — see the hosting setup
+documentation), confirmed via Caddy's routed `https://snotalabs.com/snake/`
+URL, not the bare container port.
+
+**Verify live:**
+
+- Install the PWA fresh on a device that's never had it installed.
+- On a device with the *previous* version already installed: reload once,
+  confirm the update isn't yet applied (matches `autoUpdate`'s documented
+  behavior — the update installs in the background on this load), reload a
+  **second** time, confirm the new version is now active. State this
+  two-load acceptance criterion explicitly rather than leaving "eventually
+  updates" unfalsifiable.
+- Confirm a best score set before this deploy (on a profile that never
+  touched `/_preview/`) is still present and correct.
+
+**Rollback — what it does and does not undo:**
+
+- Procedure: re-point the container to the previous SHA-tagged image (the
+  one running before this deploy) and swap back.
+- **Does not undo:** service-worker caching. `cleanupOutdatedCaches: true`
+  means the *new* version's install already deleted the *previous*
+  version's precache from clients that updated — rolling the server back
+  doesn't restore what those clients' service workers evicted, so a client
+  mid-update at the moment of rollback can 404 on a hashed asset the
+  rolled-back container no longer serves under that hash. There is a
+  propagation window (until affected clients' service workers next update
+  again) during which this can happen; it is not instantaneous or fully
+  preventable by a server-side rollback alone.
+- **Does not undo:** any `localStorage` divergence, if step 10's key
+  composition had somehow drifted (it didn't, per this step's bundle-grep
+  check, but stated for completeness) — a server-side rollback has no
+  effect on data already written into users' browsers.
+- **"Downtime: seconds"** applies to the origin (the container swap
+  itself) — it does **not** describe how quickly already-installed PWAs on
+  users' devices converge back to old behavior, which follows the same
+  two-load `autoUpdate` cycle as the forward deploy, not an instant
+  rollback.
+
+**Actually exercise the rollback during this rehearsal** — swap back to
+the pre-deploy image once, confirm the site still serves correctly, then
+swap forward again — so the procedure has been run at least once before
+it's ever needed for real, rather than being read for the first time
+during an actual incident.
+
+**Finally:** unpublish the `/_preview/snake/` slot used throughout this
+plan (remove it from the preview infrastructure) and, on any device where
+it was installed as a PWA during this project (step 2 onward), manually
+uninstall it and confirm its service worker is unregistered — otherwise it
+sits on real devices indefinitely, silently, on the same origin as
+production.
+
+**Exit criteria:** rehearsal passed against the exact image that gets
+deployed; production verified live per the checklist above; rollback
+exercised once during rehearsal; preview slot and its installs cleaned up.
+This is the last step in the plan.
