@@ -646,313 +646,442 @@ a config module the way JS-built markup can).
 
 > **SCAFFOLD — structure under review.** Each subsection below is a heading
 > plus a temporary note on what belongs there. Contents get written one
-> subsection at a time, in order. Structure revised once already after
-> subagent review; the notes carry the constraints that review surfaced so
+> subsection at a time, in order. Structure has been through two subagent
+> review rounds; the notes carry the constraints those rounds surfaced so
 > the writing phase can't lose them.
 
 ### 0. How to execute this plan
 
-*Note: ground rules stated once, applying to every step. Single long-lived
-`production-grade-rework` branch, one PR at the end, no intermediate merges
-to `main`. Definition of done for a step: lint + typecheck + unit tests +
-`npm run build` + `docker build` green, **plus the runtime smoke check from
-step 4** (build alone proves nothing — `main.ts` does all its work at import
-time, so a throw leaves every static check green and the page blank). One
-commit per step minimum; commits are the rollback granularity, so the PR is
-merged with a merge commit or rebase, never squashed. Rule: any
-opportunistic UX fix spotted mid-step is **appended to step 22's list, never
-applied inline** — otherwise it contaminates characterization-test and
-screenshot diffs. Where screenshot baselines and preview metadata live
-(absolute path, pinned here). When to stop and ask a human.*
+*Note: ground rules stated once, applying to every step.*
+
+- *Single long-lived `production-grade-rework` branch, one PR at the end, no
+  intermediate merges to `main`. Because nothing merges, `main` permanently
+  **is** the "before" state — baselines are re-capturable from it at any
+  time, so no screenshot artifact has to survive weeks of interruption.*
+- *Definition of done for a step: `biome check` + typecheck + unit tests +
+  `npm run build` green, **plus the runtime smoke check from step 2** (a
+  build passing proves nothing here — `main.ts` does all its work at import
+  time, so a throw leaves every static check green and the page blank).
+  Steps 1–2 predate the smoke check; stated as an explicit exception.*
+- *Every step ends green, playable, and committed. One commit per step
+  minimum; commits are the rollback granularity, so the PR merges with a
+  merge commit or rebase, never squashed.*
+- ***Abandonment clause:** the project can stop between any two steps. Each
+  step closes with a one-line "where I am / what's next" appended to the
+  step-24 list, so resuming weeks later doesn't require re-deriving state.*
+- ***Opportunistic-fix rule:** any UX fix spotted mid-step is appended to
+  step 24's list in this document and never applied inline — otherwise it
+  contaminates characterization-test and screenshot diffs. The list lives in
+  step 24's subsection, on the branch, committed.*
+- ***Decisions register:** the human decisions this plan depends on, batched
+  here so they can be answered once rather than stalling five separate
+  steps. Already answered: repo goes public (step 5). Still open, needed
+  before the step named: who owns `document.documentElement.dataset.inputMode`
+  (step 14), whether `input.ts` gets a state-snapshot getter or `main.ts`
+  gates (settled by step 11's disposition table), delete-or-keep
+  `stripModeQuery` (step 20), the theme-color and player-color
+  reconciliations (step 24).*
 
 ### 1. Tooling baseline: Vitest, Biome, Playwright, npm scripts
 
 *Note: devDeps (`vitest`, `jsdom`, `@biomejs/biome`, `playwright` — the last
 as a screenshot driver only, explicitly not a test runner, so it doesn't
 contradict Alternatives §3), `biome.json`, `vitest.config.ts`,
-`test`/`lint`/`format`/`typecheck` scripts, Node version pinned so local and
-CI agree, initial `npm audit`. Decide where tests live: `tsconfig.json` is
-`include: ["src"]` and the Dockerfile does `COPY . .` + `npm run build`
-(`tsc && vite build`), so test files under `src/` end up typechecked inside
-the production image — decide `src/` + types wired up, or a sibling
-directory, and add a `.dockerignore` if needed. `.gitignore` for `.claude/`
-lands here. **Lint is allowed to be red at the end of this step** — see
-step 2.*
+`test`/`lint`/`format`/`typecheck`/`screenshots` scripts, Node version
+pinned so local and CI agree, initial `npm audit` (Playwright is a large
+tree — find an unacceptable advisory now, not fifteen steps in). Decide
+where tests live: `tsconfig.json` is `include: ["src"]` and the Dockerfile
+does `COPY . .` + `npm run build` (`tsc && vite build`), so tests under
+`src/` get typechecked inside the production image — pick a location, wire
+the types, add `.dockerignore` if needed, and verify `docker build` still
+succeeds. `.gitignore` for `.claude/` lands here. **Lint is allowed to be
+red at the end of this step** — cleaning it is step 4, deliberately after
+the visual baseline.*
 
-### 2. Repo-wide format sweep
-
-*Note: one mechanical `biome format --write` commit, no semantic changes.
-Biome will not be green against untouched source (over-long lines at
-`main.ts` L331/L483/L593, one-line block bodies at L496/L500, plus ~20
-non-null assertions and 739 lines of CSS). Doing the sweep as its own
-isolated commit — before any baseline or test work — keeps every later diff
-readable. Also records which lint rules are deliberately disabled vs.
-deferred, with reasons.*
-
-### 3. CI workflow
-
-*Note: `.github/workflows/ci.yml` running lint, typecheck, test, build and
-`docker build` on PRs and pushes to the branch; Node version; caching.
-Lands early so every later step is CI-verified even though nothing merges
-until the end. **Open issue to resolve here:** the Requirements demand CI
-"enforced as a required check before merge (branch protection)", but
-private snota-labs repos can't get free branch protection — this needs a
-decision (make the repo public, or amend the Requirement), not a footnote.*
-
-### 4. Preview publish and runtime smoke check, proven on unmodified code
+### 2. Preview publish and runtime smoke check, proven on unmodified code
 
 *Note: prove the preview pipeline now, against code we haven't touched, so
-it is not first exercised on the day it becomes the release gate.
+it isn't first exercised on the day it becomes the release gate.
 `vite.config.ts` hardcodes `base: "/snake/"`, so a default build published
-at `/_preview/snake/` would load **production** JS and register a service
-worker claiming `/snake/` — specify the `--base=/_preview/snake/` build,
-verify asset paths resolve and SW scope is the preview path, and state the
-shared-origin consequence (preview and prod share `localStorage`, so testing
-touches real `snota-snake-best`/`snota-snake-input-mode` values). Publish
-with `_meta.json` per the established preview convention. Also lands
+at `/_preview/snake/` would load **production** JS (the human would sign off
+on unchanged code) and register a service worker claiming `/snake/`. Specify
+the `--base=/_preview/snake/` build, verify asset paths resolve and SW scope
+is the preview path. Publish with `_meta.json` per the established preview
+convention. **Shared-origin protocol:** preview and prod share `localStorage`,
+so every preview visit writes real `snota-snake-best`/`snota-snake-input-mode`
+values — record the true prod values here before the first publish, and note
+that step 27's "existing user's score survives" check must run from a browser
+profile that never loaded `/_preview/`, or it passes vacuously. Also lands
 `--smoke`: load the published build, assert zero console errors/unhandled
 rejections, `.shell` present, `#board` non-blank. Step 0 makes this a
 per-step exit criterion from here on.*
 
-### 5. Visual baseline: screenshot harness and "before" capture
+### 3. Visual baseline: screenshot harness and "before" capture
 
 *Note: `scripts/screenshots.mjs` (Playwright, committed, deliberately not in
-CI). **Matrix is screen × input-mode × viewport, not screen × viewport** —
-`styles.css` has exactly one `@media` block (hover/pointer); all layout
-switching is `:root[data-input-mode="touch"|"keyboard"]`, written from JS,
-so a viewport-only matrix would shoot the keyboard layout five times and
-never see the hand-tuned touch layout. Viewports must include phone
-landscape (the rotate-nudge case step 22 confirms is preserved). Screens
-(start, playing 1P, playing 2P, menu, game over) need scripted driving and
-seeded RNG — a lone 1P snake never dies, and food position is
-`Math.random`; specify the `addInitScript` RNG override and key sequences.
-Capture the "before" set from unmodified code. Must precede every DOM/CSS
-step.*
+CI), run against `main`.*
+
+- ***Matrix is screen × input-mode × viewport, not screen × viewport** —
+  `styles.css` has exactly one `@media` block (hover/pointer); all layout
+  switching is `:root[data-input-mode="touch"|"keyboard"]`, written from JS,
+  so a viewport-only matrix would shoot the keyboard layout five times and
+  never see the hand-tuned touch layout.*
+- ***Fix a specific set of ~12–16 shots, not the full cross product** (5
+  screens × 2 modes × 7 viewports is 70 images compared by eye — it will be
+  silently skipped, which is worse than an honest smaller set). Pair touch
+  mode with the phone/tablet viewports and keyboard mode with desktop plus
+  tablet landscape. Include phone landscape (the rotate-nudge case step 24
+  confirms is preserved). Then state which subset each later gate re-shoots.*
+- *Screens need scripted driving and seeded RNG: a lone 1P snake never dies,
+  and food is `Math.random`. Specify the `addInitScript` RNG override and
+  the key sequences per screen.*
+- *Include the two `[hidden]`-driven states the screen list misses:
+  `.ios-install-note` shown vs. hidden, and `continueButton.hidden`.*
+
+### 4. Biome clean-up: format sweep, then rule triage
+
+*Note: two commits, one step. (a) `biome format --write` — mechanical, no
+semantic changes; `main.ts` has over-long lines at L331/L483/L593 and
+one-line block bodies at L496/L500, and `styles.css` is 739 lines of natively
+nested CSS with `color-mix`/`env()`/`dvh`. **Exit criterion: re-shoot step
+3's baseline set and confirm a zero diff** — which is exactly why this comes
+after the baseline, not before. (b) Rule triage until `biome check` is green
+repo-wide (~20 non-null assertions, plus whatever else fires), every
+suppression named with a reason. "Deferred and still red" is not an option:
+step 0 makes lint-green a per-step definition of done, and a permanently red
+baseline destroys the junior's ability to tell "expected red" from "I broke
+it."*
+
+### 5. Make the repo public; CI workflow and branch protection
+
+*Note: the Requirements demand CI "enforced as a required check before merge
+(branch protection)", which private snota-labs repos can't have — decision
+taken: the repo goes public. Audit history for anything that shouldn't be
+public first; confirm the no-LICENSE Non-Goal still stands (public without a
+license = all rights reserved, which is fine) or amend it. Then
+`.github/workflows/ci.yml` running lint, typecheck, test and build, with
+`docker build` on PR/manual only (22 steps × a full `node:24-alpine` `npm
+ci` is wasteful on every push). Enable the required-check rule. **State what
+CI is actually worth for steps 5–26**, since nothing merges until step 26:
+it duplicates the local per-step gate minus the smoke check, so CI green
+does not imply the app loads — its real value is a cold-cache clean-machine
+build and Node-version agreement. And exercise the PR trigger now
+(`workflow_dispatch`, or a throwaway draft PR) rather than discovering it on
+merge day — the same anti-pattern step 2 exists to prevent.*
 
 ### 6. Test harness seam for the monolith (go/no-go)
 
 *Note: small spike, explicitly a gate. Importing `main.ts` under jsdom fails
 immediately today: no `#app` element, `window.matchMedia` undefined,
 `canvas.getContext("2d")` returns `null` so the init-time `draw()` throws,
-plus `localStorage`, `requestAnimationFrame`, `navigator.platform`. All
-state is module-level `let`, so each test needs `vi.resetModules()` + a
-dynamic `import()`. Deliverable: a setup file with those stubs, an
-`advanceTicks(n)` time-control helper, a per-test reload helper, and one
-smoke test that boots the monolith and asserts one HUD string. **Go/no-go:**
-if driving the monolith in jsdom is a swamp, the "same tests pre and post
-refactor" safety net collapses and the plan needs a different one (narrower
-seam-level pinning plus more human browser checks) — discover that here, in
-one small step, not halfway through writing the suite.*
+plus `localStorage`, `requestAnimationFrame`, `navigator.platform`. All state
+is module-level `let`, so each test needs `vi.resetModules()` + a dynamic
+`import()`. Deliverable: a setup file with those stubs, an `advanceTicks(n)`
+time-control helper, a per-test reload helper, and one smoke test that boots
+the monolith and asserts one HUD string. **No-go branch stated concretely,
+not decoratively:** if driving the monolith in jsdom is a swamp, work stops
+and the plan is re-planned — name which subsections get rewritten (7, 8, 22,
+and step 25's human checklist grows) rather than leaving a judgment call to
+be made under sunk-cost pressure.*
 
-### 7. Characterization tests against the current monolith
+### 7. Land the two required behavior fixes against the monolith
 
-*Note: transitional jsdom suite pinning today's observable behavior — HUD
+*Note: deliberately first, before any restructuring. Both are tiny here —
+the queue cap is one line (`main.ts:444`) and the best-score guard is the
+`total > best` block at L365–373 — and neither needs `config.ts`,
+`storage.ts`, purity, or any seam. Landing them now means: the step-8
+characterization suite pins **correct** behavior once (no
+`it.fails`/flip-later machinery), every step from 9 onward is a strict
+zero-behavior-change refactor, and the branch carries the rework's entire
+user-visible value in two small commits from here on — the only abandonment
+escape hatch available under one-PR-at-the-end. Focused tests for both, on
+the step-6 harness. For the queue fix, removing the cap is necessary but not
+sufficient: audit the other silent-drop paths (`queueDirection`'s
+same/opposite guard, the turn-button state guard), say which are correct
+rejections, and **state the concrete bound that replaces the cap** —
+alternating perpendicular turns mashed for five seconds must not buffer into
+a snake that drives itself.*
+
+### 8. Characterization test suite against the monolith
+
+*Note: transitional jsdom suite pinning post-fix observable behavior — HUD
 text, screen transitions, overlay content, key/pointer handling, plus a
-rendered-DOM snapshot of `.shell.outerHTML`. Two things it must also pin
-that nothing else in the plan protects: (a) **accessibility** — every
+byte-identical `.shell.outerHTML` snapshot. Two things it must also pin that
+nothing else in the plan protects: (a) **accessibility** — every
 `aria-label` string, `role="group"`, `aria-pressed` syncing, `<button>`
-element count, `.turn-button` `disabled` per screen (screenshots capture
-none of this); (b) the **`updateHud()` call-site table** — today it's called
-from 7 places, and a missed one leaves a screen frozen with stale
-`data-screen`, invisible to lint/typecheck/build/screenshots. **Policy for
-the two required bug fixes:** neither is isolable (the queue cap is on the
-path of every turn test; the best-score write is inside `tick()`), so pin
-today's behavior as explicitly-labelled scoped exceptions and write the
-fixed-behavior tests here as `it.fails`/`it.todo`, flipped green in steps 9
-and 15. Retired in step 21.*
+count, `.turn-button` `disabled` per screen (screenshots capture none of
+this); (b) the **`updateHud()` call-site table** — today it's called from 7
+places, and a missed one leaves a screen frozen with stale `data-screen`,
+invisible to lint, typecheck, build and screenshots. Produce that table as
+an artifact here, while the monolith is still intact; steps 21 and 22 check
+against it. Retired in step 22.*
 
-### 8. `config.ts`: single source of truth, values unchanged
+### 9. `config.ts`: single source of truth, values unchanged
 
-*Note: branding text, theme + gameplay colors, storage key prefix,
-home-link target, PWA manifest fields. Every value stays byte-identical to
-today — including keeping the two known mismatches as separate named fields
-(`index.html`'s `#111827` vs the manifest's `#101318`; `styles.css`
+*Note: branding text, theme + gameplay colors, storage key prefix, home-link
+target, PWA manifest fields. Every value stays byte-identical — including
+keeping the two known mismatches as separate named fields (`index.html`'s
+`#111827` vs the manifest's `#101318`; `styles.css`'s
 `--red-player`/`--blue-player` vs `snakePaint`), because reconciling them
-changes what users see and belongs on step 22's deliberate list. Note that
-the template literal's branding strings can't be sourced from config until
-the template moves (step 10), so they're wired in step 11 — say so, or the
-Requirement quietly goes unmet. `config.ts` is imported by Vite's Node-side
-config, so it must be free of DOM/CSS side effects, and `tsconfig.json`
-doesn't cover `vite.config.ts` — widen it or add a node tsconfig. Exit
-criterion: built `dist/manifest.webmanifest` matches today's field for
-field.*
+changes what users see and belongs on step 24's deliberate list. The
+template literal's branding strings can't be sourced from config until the
+template moves, so they're wired in step 14 — say so, or the Requirement
+quietly goes unmet. **Owns the `index.html` sync problem** the Design
+Overview leaves open ("a documented convention or a lightweight CI check"):
+pick one, and if it's a check, say explicitly that it amends step 5's
+workflow. `config.ts` is imported by Vite's Node-side config, so it must be
+free of DOM/CSS side effects, and `tsconfig.json` doesn't cover
+`vite.config.ts` — widen it or add a node tsconfig. Exit criterion: built
+`dist/manifest.webmanifest` matches a **fresh build of `main`** field for
+field (not the stale `dist/` sitting in the working tree).*
 
-### 9. `storage.ts`: persistence boundary and the best-score fix
+### 10. `storage.ts`: persistence boundary
 
 *Note: typed API (`getBest`, `setBestIfHigher`, input-mode override
-read/write), `try`/`catch` around every `localStorage` access, keys composed
-from `config.ts`. Lands the required fix that a two-player round total can't
-overwrite the single-player best (flips the step-7 `it.fails` test).
+read/write), `try`/`catch` around every `localStorage` access (unhandled
+today — Safari private browsing, quota), keys composed from `config.ts`, and
+the step-7 best-score guard relocated behind `setBestIfHigher`.
 **Backwards compatibility:** real users hold data under the literal keys
 `snota-snake-best` and `snota-snake-input-mode`; a one-hyphen drift in key
-composition silently wipes every user's best score, and today nothing would
-catch it before production. Unit test asserts the literal strings, not a
-computed key.*
+composition silently wipes every user's best score, and a container rollback
+cannot undo it. Unit test asserts the literal strings, not a computed key;
+step 27 adds a built-bundle grep for the same two literals as a deploy gate.*
 
-### 10. `dom.ts` (a): move the template and node refs verbatim
+### 11. `game-logic.ts` (a): `GameState` shape, constants, and the state disposition table
 
-*Note: the ~75-line template literal and the ~20 `querySelector` node
-lookups move to `dom.ts` with markup byte-identical; `main.ts` still owns
-all mutation logic. This is the doc's self-declared visual-stability risk
-step, so it runs here — right after the baseline, with nothing else changed
-— so any screenshot difference is unambiguously attributable. Screenshot
-re-check against step 5 is the exit criterion.*
+*Note: define `GameState` and move the gameplay constants — nothing adopts
+it yet. The real deliverable is the **disposition table**: all 15
+module-level `let`s in `main.ts` assigned to exactly one of core
+`GameState` / shell session state that stays in `main.ts` / input-module
+local / storage-derived. This is not bookkeeping — `best`/`bestAtRoundStart`
+are written inside `tick()` but read by `updateHud()` and `endGame()`, so
+the choice sets `tick`'s signature in step 16 and `dom.ts`'s in step 14; and
+`screenState` is read by `loop()`, `endGame()`, `updateHud()`, the keydown
+handler and the turn-button handler, so it also settles step 19's "does
+input get a state getter" question. Leaving this to the engineer mid-step is
+exactly the design-level blunder this plan is meant to make impossible.
+`lastTick` in particular must stay out of `GameState`, or the two clocks
+merge and the step-21 timing check becomes impossible.*
 
-### 11. `dom.ts` (b): HUD, screen and overlay toggles behind an interface
+### 12. Adopt `GameState` as the single state holder in `main.ts`
 
-*Note: `updateHud`, `data-screen`/`data-mode` writes, overlay text and
-visibility, `continueButton.hidden`, turn-button `disabled` — moved behind
-an exported interface so `main.ts` stops touching `document`. Also wires the
-template's branding literals to `config.ts` (deferred from step 8), guarded
-by step 7's DOM snapshot. Decide here who owns
-`document.documentElement.dataset.inputMode` — the master layout switch —
-since a split between "`input.ts` computes, `dom.ts` writes" is otherwise a
-coin flip.*
+*Note: pure data move — the `let`s designated core in step 11's table
+collapse into one holder, still mutated in place, zero logic change.
+Characteristic failure is aliasing: `snakes`, `food`, `matchWins`,
+`directionQueues` and `level` are currently **reassigned wholesale** by
+`resetRound()`/`startGame()`, not mutated, so the engineer must assign
+fields rather than rebind — one rebind of the holder silently detaches every
+other reader. Exit criterion is therefore the step-8 suite green **plus** a
+diff review confirming: every changed line is a mechanical `x` →
+`state.x`, the holder binding is never reassigned, and `resetRound` assigns
+fields. Exit also: no module-level mutable `let` survives in `main.ts`
+except the holders step 11 named.*
 
-### 12. `game-logic.ts` (a): state shape, pure helpers, and the turn queue
+### 13. `dom.ts` (a): move the template and node refs verbatim
 
-*Note: define `GameState`, move the gameplay constants, extract the
-side-effect-free helpers — `wrap`, direction/turn tables, collision
-predicates, `currentLevel`/`currentStepMs`, `placeFood` with injected RNG.
-**The direction queues come here, not later:** `tick()` consumes
-`directionQueues[player].shift()` from a module-level `let`, so `tick` can't
-become pure while the queue lives outside state. `queueDirection` and
-`turn()` (which has no owner in the module table today) move into the core
-taking the queue explicitly. Cap removal is deliberately *not* here — see
-step 15. Unit tests per helper.*
+*Note: the ~75-line template literal and the ~20 `querySelector` lookups
+move to `dom.ts`, markup byte-identical; `main.ts` still owns all mutation
+logic. Primary exit criterion is step 8's `.shell.outerHTML` snapshot plus
+the aria/`disabled` assertions — those catch this step's characteristic
+failure (a mis-copied selector for a node only touched on a screen the shoot
+doesn't drive, e.g. `#topScoreLabel` or `.continue-button`, or an init-order
+change from splitting the `innerHTML` write from the lookups). Screenshots
+are secondary here; the real visual gate is the next step. Steps 9–12 don't
+touch DOM or CSS, so a diff at 13/14 is still attributable.*
 
-### 13. `game-logic.ts` (b): adopt `GameState` as the single state holder
+### 14. `dom.ts` (b): HUD, screen and overlay toggles behind an interface
 
-*Note: pure data move — `main.ts`'s scattered module-level `let`s (`snakes`,
-`food`, `level`, `gameOver`, `matchWins`, queues, …) collapse into one
-mutable `GameState` object, still mutated in place, zero logic change.
-Trivially reviewable on its own; bundled into the purity step it would hide
-real changes among mechanical ones.*
+*Note: **this is the visual-stability risk step, not step 13.** It takes
+over writing precisely the attributes `styles.css` keys ~25 selectors off:
+`shell.dataset.mode`/`dataset.screen` (incl.
+`.shell[data-screen="start"] .stage { display: none }`,
+`.shell[data-screen="playing"] .player-panel-bottom`,
+`.shell[data-screen="playing"][data-mode="two"] .player-panel-top`),
+`overlay.classList` `hidden`, `continueButton.hidden`, and
+`turnButtons[].disabled` (which every `:focus-visible:not(:disabled)` rule
+and the `@media (hover)` block depend on). Also: `updateHud` taking
+`GameState` (defined at step 11, so no throwaway props bag), the DOM half of
+`endGame` — overlay title/score composition including the
+`score > bestAtRoundStart` → "High score!"/"Nice try!" decision, and
+rewriting both `.overlay-primary` labels between "Next round"/"Try again" —
+and the template's branding literals wired to `config.ts` (deferred from
+step 9), guarded by the step-8 snapshot. Resolve the
+`documentElement.dataset.inputMode` ownership decision here (step 0's
+register), or restate the goal as "`main.ts` touches no game-screen DOM
+node", since `applyInputMode`/`shouldShowIosInstallNote` have no home until
+step 20. **Screenshot gate covers steps 13+14 as a pair.***
 
-### 14. `game-logic.ts` (c): `tick` as a pure state → state function
+### 15. `game-logic.ts` (b): pure helpers over `GameState`
 
-*Note: the highest-risk step. Today `tick()` mutates bodies in place
-(`unshift`/`pop`) and calls `endGame()`, which writes overlay DOM directly —
-which is why `dom.ts` (steps 10–11) had to land first, so there's an
-interface to send a "round ended, winner=X" event to. Spell out the
-signature, the returned events (ate food, round ended), and how `main.ts`
-consumes them — including moving the `setBestIfHigher` call out of `tick`
-and up into `main.ts`. Guarded by step 7's suite before and the step 16
-checkpoint after. Full unit matrix: movement, wrap, self/other/head-on
-collision, scoring, leveling, shared 2P speed.*
+*Note: `wrap`, direction/turn tables, collision predicates,
+`currentLevel`/`currentStepMs`, `placeFood` with injected RNG, and
+`queueDirection` + `turn()` (the latter has no owner in the Design
+Overview's module table today). All take `GameState`, which exists and is
+adopted by now, so no provisional signatures get invented and rewritten —
+`placeFood` in particular currently reaches through `getActiveSnakes()` to
+both `twoPlayer` and `snakes`. Unit tests per helper.*
 
-### 15. Input queue: remove the cap, audit every silent-drop path
+### 16. `game-logic.ts` (c): `tick` as a pure state → state function
 
-*Note: the top-priority correctness requirement — no turn command silently
-dropped. Removing `queue.length > 2` is necessary but not sufficient: audit
-the other early-return drop paths (`queueDirection`'s same/opposite-direction
-guard, the turn-button handler's state guard) and state which are correct
-rejections vs. real drops. Define what replaces the cap and why the queue
-can't grow unbounded in practice. Flips step 7's `it.fails` third-rapid-turn
-test.*
+*Note: the highest-risk step. Spell out the signature and the returned
+events (ate food, round ended). `endGame()` does five separate things and
+each needs a named owner: (1) sets `gameOver`/`screenState`; (2)
+`roundWinner()` and `matchWins[winner] += 1` — round/match bookkeeping the
+module table assigns to the **core**, not `main.ts`; (3) overlay text
+composition and (4) the `.overlay-primary` label rewrite — both `dom.ts`, by
+step 14; (5) unhiding the overlay and calling `updateHud()`. Also hoists the
+`setBestIfHigher` call out of `tick` into `main.ts`. Guarded by step 8's
+suite before and step 17's playtest after. State internal commit boundaries
+— this is the one step whose mid-flight state can be red, and step 0's
+"every step ends green" needs that reconciled. Full unit matrix: movement,
+wrap, self/other/head-on collision, scoring, leveling, shared 2P speed.*
 
-### 16. Checkpoint: preview publish and human playtest
+### 17. Checkpoint: preview publish and human playtest (non-blocking)
 
-*Note: the core is now pure and the two required fixes are in, but the shell
-is still monolithic. Timing, "feel", and turn responsiveness are invisible
-to jsdom tests and to still screenshots — and steps 13–15 reworked exactly
-that. Publish via the step-4 pipeline; human plays 1P and 2P for a couple of
-minutes on a phone and a desktop and confirms speed ramp and turn latency.
-Cheap, and it converts step 23 from "find out whether the rework broke feel"
-into "confirm the shell refactor didn't". Step 0 notes this pipeline is
-available ad hoc at any step, not only here.*
+*Note: the core is now pure and the required fixes are in, but the shell is
+still monolithic. Timing, "feel" and turn responsiveness are invisible to
+jsdom tests and still screenshots, and steps 12–16 reworked exactly that.
+Publish via the step-2 pipeline; the human plays 1P and 2P for a couple of
+minutes on a phone and a desktop, confirms the speed ramp and turn latency,
+and mashes turns for five seconds to confirm step 7's queue bound holds.
+**Explicitly non-blocking** — work continues to step 18 while waiting;
+findings route to a named step rather than parking the branch in its
+most-expensive-to-resume state. Step 0 notes this pipeline is available ad
+hoc at any step, not only here.*
 
-### 17. `render.ts`: draw-command view model and executor
+### 18. `render.ts`: draw-command view model and executor
 
 *Note: pure `computeDrawCommands(state)` returning a plain list, plus a thin
 untested `paint(ctx, commands)`. Nail down the command shape. In scope and
 all visible: `drawCell`'s padding/radius/shadow math, the background
 gradient, the grid lines. Colors come from `config.ts`. Unit tests assert on
 the command list (food position, head vs. body colors, nothing drawn before
-the first round). Screenshot re-check of playing-1P and playing-2P is the
-exit criterion.*
+`hasStartedRound`). Screenshot re-check covers playing-1P, playing-2P and
+gameOver — the overlay scrim is `rgba(9,12,17,0.72)` with a 4px blur, not
+opaque, so the canvas shows through there too. Start and menu are correctly
+excluded: the canvas is `display: none` on both.*
 
-### 18. `input.ts` (a): gameplay input
+### 19. `input.ts` (a): gameplay input
 
-*Note: arrow/WASD keys, canvas swipe detection, turn buttons. Resolve the
-design conflict first: today the turn-button handler reads `screenState` and
-`twoPlayer`, and the keydown handler branches on `screenState` throughout —
-i.e. the input layer has game-state knowledge the module table forbids.
-Decide explicitly whether `input.ts` receives a state-snapshot getter or
-`main.ts` does the gating. Exports a wiring function taking callbacks. Tests
-via simulated events.*
+*Note: arrow/WASD keys, canvas swipe detection, turn buttons. The design
+conflict is already settled by step 11's disposition table — say which way
+and wire it: today the turn-button handler reads `screenState` and
+`twoPlayer` and the keydown handler branches on `screenState` throughout,
+i.e. the input layer holds game-state knowledge the module table forbids.
+Exports a wiring function taking callbacks. Tests via simulated events.*
 
-### 19. `input.ts` (b): chrome input and environment detection
+### 20. `input.ts` (b): chrome input and environment detection
 
 *Note: Escape/Enter/Space/1/2, start/menu/overlay buttons, the input-mode
 toggle and its `matchMedia` change listener, `shouldShowIosInstallNote`, and
 a delete-or-keep decision on `stripModeQuery` (it strips a `?players=` param
-that nothing reads — if deleted, it goes on step 22's list). These three
-have no owner in the Design Overview's module table; naming them here is
-what stops them falling through to step 20's catch-all.*
+nothing reads; if deleted it goes on step 24's list). None of these has an
+owner in the Design Overview's module table — naming them here is what stops
+them falling through to step 21's catch-all.*
 
-### 20. `main.ts`: reduce to orchestrator
+### 21. `main.ts`: reduce to orchestrator
 
-*Note: what's left — initial state, the rAF loop, tick scheduling against
-`currentStepMs`, dispatch input → core → render/dom, storage calls. Target
-size. Audit against the Design Overview's module ownership table: anything
-left that doesn't belong gets a home, and if that means exporting from a
-module already declared done, say so rather than leaving it implicit.*
+*Note: what's left — initial state, the rAF loop, tick scheduling, dispatch
+input → core → render/dom, storage calls. **Timing-invariants exit
+criterion**, because `loop()` has three behaviors the Design Overview's
+prose doesn't capture and a "clean" rewrite would silently change: (a)
+`lastTick = time`, not `lastTick += currentStepMs()` — the real step
+interval is frame-quantized, so 116 ms is ~133 ms at 60 Hz and the level
+ramp quantizes too; an accumulator "fix" speeds the whole game up; (b)
+`continueGame()` and `resetRound()` set `lastTick = 0`, and since `time` is
+a large rAF timestamp this forces an immediate tick on the next frame —
+`performance.now()` would remove that; (c) `currentStepMs()` is read
+per-frame off mutable level. Name all three as preserved-on-purpose. Falsifiable
+exit beyond that: `main.ts` imports only the six modules, `document` appears
+zero times, and every entry in the Design Overview's ownership table has a
+home.*
 
-### 21. Behavior test suite on the new seams; retire the transitional tests
+### 22. Behavior test suite on the new seams; retire the transitional tests
 
 *Note: the Requirements' second testing bucket — screen transitions, HUD
 reflecting state, interactions producing the correct in-game effect — now
-written against the decomposed modules. Structured as **porting** step 7's
+written against the decomposed modules. Structured as **porting** step 8's
 characterization tests onto the new seams and deleting each original as it's
-ported, plus filling the gaps the Requirements name, so retirement is this
-step's exit condition rather than a judgment call in a separate step. Closes
-with an audit mapping every Testability requirement to a named test file.*
+ported, so retirement is this step's exit condition rather than a separate
+judgment call. Step 8's **accessibility assertions must be named as
+must-port** — they're in neither the "transitions/HUD/interactions" bucket
+nor the "gaps the Requirements name" bucket, so they'd otherwise be quietly
+dropped on retirement, and nothing else in the plan protects them. Closes
+with an audit mapping every Testability requirement to a named test file,
+and a check against step 8's `updateHud()` call-site table.*
 
-### 22. Opportunistic UX and rough-edge fixes
+### 23. Zero-diff visual sweep
 
-*Note: the list accumulated under step 0's rule, applied now as deliberate
-changes rather than incidental ones. Known members already: reconciling the
+*Note: the refactor is complete and, by construction, changed nothing a user
+can see. Re-shoot step 3's full baseline set. **Expected diff: zero** — any
+non-zero diff is a refactor regression attributable to steps 13–21, caught
+before step 24 starts deliberately changing pixels. This separation is the
+whole reason step 24's changes come last: without it, step 25 receives
+regressions and intended changes as one undifferentiated pile.*
+
+### 24. Opportunistic UX and rough-edge fixes
+
+*Note: the list accumulated under step 0's rule — kept in this subsection,
+on the branch, appended to as we go, because an implicit list does not
+survive an interruption. Known members already: reconciling the
 `#111827`/`#101318` theme-color mismatch (changes mobile browser chrome
-tint), reconciling the CSS/canvas player colors, and any `stripModeQuery`
-deletion. Anything not on the list is out of scope. Confirm the landscape
+tint), reconciling the CSS/canvas player colors, any `stripModeQuery`
+deletion. Anything not on the list is out of scope. Each listed change also
+owns updating whichever step-22 tests it touches. Confirm the landscape
 rotate-nudge is deliberately preserved, not "fixed".*
 
-### 23. Final visual verification and human browser gate
+### 25. Final visual verification and human browser gate
 
-*Note: capture the "after" screenshot set, compare against step 5, and
-record a judgment on every difference (intentional vs. accidental). Publish
-to the preview slot and hand to the human for real-device testing — with an
-explicit checklist covering what automation can't see: keyboard-only tab
-through every screen with a visible focus ring, PWA install, service-worker
-update path for an existing install, legacy `localStorage` keys read back,
-the iOS note. **Must state the failure branch:** where a fix belongs when
-the human finds something, and what gets re-run and republished.*
+*Note: re-shoot the affected subset. **Expected diff: exactly step 24's
+list, item by item** — nothing else. Then publish to the preview slot and
+hand to the human, with an explicit checklist covering what automation
+can't see: keyboard-only tab through every screen with a visible focus ring;
+speed ramp and turn latency (step 17 argued this step should be "confirm the
+shell refactor didn't break feel" — the checklist has to actually ask);
+PWA install; service-worker update path for an existing install; the iOS
+note; legacy `localStorage` keys read back from a clean profile per step 2's
+protocol. Names the browser matrix the compatibility requirement implies —
+Chrome/Firefox/Edge desktop, iOS Safari, Android Chrome — and ties the
+iOS-note and install items to the iOS row. **Must state the failure branch:**
+where a fix belongs when the human finds something, and what gets re-run and
+republished.*
 
-### 24. Repo hygiene, docs, and final audit
+### 26. Final hygiene pass and open the PR
 
 *Note: README update (test/lint/screenshot commands), final `npm audit`,
 delete the Working Agreement section from this doc, remove the stale agent
-worktree at `.claude/worktrees/agent-ad65e935d735944a4` (sequenced after the
-`.gitignore` change from step 1). Small and mechanical, but enumerated.*
+worktree (`git worktree remove` + branch delete + `prune`, not `rm -rf`,
+which leaves a broken registration). Then the PR: what the description must
+contain, review request to `ngrims`, how mid-flight review findings are
+handled (which step owns the fix, what gets re-verified), merge criteria,
+and merge strategy — merge commit or rebase, never squash, since step 0
+makes commits the rollback granularity.*
 
-### 25. Open the PR
+### 27. Release rehearsal, production deploy, and rollback
 
-*Note: what the PR description must contain, review request to `ngrims`,
-how mid-flight review findings are handled (which step owns the fix, what
-gets re-verified), merge criteria, and the merge strategy — merge commit or
-rebase, never squash, since step 0 makes commits the rollback granularity.*
-
-### 26. Production deploy and rollback
-
-*Note: prod currently runs `snotalabs-snake:latest` and predates the
-SHA-tagged-image requirement — retag on this deploy. Reconcile that with the
-Non-Goal "no changes to deployment-layer config": retagging is a deploy
-procedure choice, not an edit to `Dockerfile`/`nginx.conf` — state it
-explicitly rather than letting the last step look like it overrides a
-Non-Goal. Build, swap the container, verify live: PWA install,
-service-worker update path for existing installs
-(`registerType: "autoUpdate"`), and that an existing user's stored best
-score survives. Stated rollback procedure and expected downtime profile
-(container swap on a static site — seconds, or zero with the right
-ordering).*
+*Note: **rehearse before deploying** — the human-tested artifact and the
+deployed artifact are different builds on different servers (preview is
+`--base=/_preview/snake/` on the preview infra; prod is a `/snake/` build
+behind this repo's `nginx.conf`, whose location blocks — `/assets/`,
+`/icons/`, `= /manifest.webmanifest`, the `sw.js` no-cache rule, the
+`try_files … /index.html` fallback against workbox `navigateFallback` — are
+never exercised anywhere else in the plan). So: `docker build` the merge
+commit, run it locally, load it through the path shape prod uses, run the
+step-2 smoke check plus an SW-scope assertion and the step-10 legacy-key
+bundle grep, then deploy **that exact image digest** rather than rebuilding.
+Prod currently runs `snotalabs-snake:latest` and predates the SHA-tag
+requirement — retag here, and state plainly that retagging is a deploy
+procedure choice, not an edit to `Dockerfile`/`nginx.conf`, so the "no
+deployment-layer config changes" Non-Goal still holds. Verify live: install,
+the update path for existing installs (`registerType: "autoUpdate"` means an
+already-installed client typically shows the new build on the **second**
+load — the acceptance criterion needs that number in it), and a stored best
+score surviving. **Rollback section must state what rollback does not
+undo:** `cleanupOutdatedCaches: true` deletes the previous precache on
+update, so rolled-back clients re-download and a client mid-update can 404
+on hashed assets; a container swap doesn't roll back an installed service
+worker, so there's a propagation window; and it cannot recover
+`localStorage` if step 10's keys drifted. "Downtime: seconds" applies to the
+origin, not to installed PWAs. Finally: unpublish the preview slot and
+document unregistering its service worker, which is otherwise left installed
+on the human's real devices indefinitely.*
