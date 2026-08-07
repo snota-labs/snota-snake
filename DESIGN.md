@@ -1640,16 +1640,27 @@ convention relies on someone remembering, exactly the failure mode this
 whole rework exists to close off elsewhere.
 
 **`scripts/check-config-sync.mjs`:** imports the relevant exports from
-`src/config.ts`, reads `index.html` and `src/styles.css` as text, and
-asserts:
+`src/config.ts` — `import { ... } from "../src/config.ts"`, with the
+explicit `.ts` extension. This works unmodified because `.nvmrc` (step 1)
+pins Node 24, which strips erasable TypeScript syntax natively (stable
+since Node 23.6); `config.ts`'s plain `const`/`as const` exports are
+erasable syntax, so no build step or loader flag is needed to run this
+script directly with `node`. Reads `index.html` and `src/styles.css` as
+text, and asserts, each anchored to its specific tag/property rather than
+a bare substring search (a bare substring could coincidentally match text
+in the wrong tag and defeat the check's purpose):
 
 - `index.html` contains `<title>${BRAND_NAME}</title>`.
-- `index.html` contains `content="${BRAND_DESCRIPTION}"` on the
-  `description` meta tag.
-- `index.html` contains `content="${BRAND_NAME}"` on the
-  `apple-mobile-web-app-title` meta tag.
+- `index.html` matches
+  `/<meta name="description" content="([^"]*)"/` with
+  the captured group equal to `BRAND_DESCRIPTION`.
+- `index.html` matches
+  `/<meta name="apple-mobile-web-app-title" content="([^"]*)"/`
+  with the captured group equal to `BRAND_NAME`.
 - `styles.css` contains `--red-player: ${PLAYER_PAINT[0].body};` and
-  `--blue-player: ${PLAYER_PAINT[1].body};`.
+  `--blue-player: ${PLAYER_PAINT[1].body};` verbatim (these are custom
+  property declarations, not attributes, so an anchored substring check is
+  already unambiguous here without a regex).
 
 Deliberately **not** checked: `index.html`'s theme-color meta tag, since
 `INDEX_HTML_THEME_COLOR` and `MANIFEST_THEME_COLOR` are intentionally
@@ -1735,11 +1746,16 @@ silently strand every existing user's best score with no error anywhere in
 the pipeline, and a production rollback (step 26) cannot undo it once it's
 shipped.
 
-**`setBestIfHigher`'s return value matters**: callers (`tick`, once it
-moves to `game-logic.ts` at step 16) need the resulting best score to
-update `GameState`, not just the side effect of persisting it — returning
-it here means the caller doesn't need a separate `getBest()` call
-immediately after.
+**`setBestIfHigher`'s return value matters**, and its caller is `main.ts`
+(the shell), never `game-logic.ts`. `best` isn't a `GameState` field at
+all (step 11's disposition table marks it storage-derived, held only
+transiently wherever a caller needs it) and `game-logic.ts` never touches
+`localStorage` (the module table's purity boundary) — so `tick()` (step
+16) returns an event describing what happened, and it's `main.ts` that
+inspects that event, decides whether to persist a new best score, and
+calls `setBestIfHigher` itself. Returning the resulting value from this
+function means that caller doesn't need a separate `getBest()` call
+immediately after to know what to display.
 
 **Tests** (`tests/storage.test.ts`, run with jsdom's real `localStorage` —
 no mocking needed):
@@ -1805,9 +1821,14 @@ export type GameState = {
 ```
 
 (Values moved verbatim from `main.ts`'s current top-level `const`s of the
-same names, renamed to the constant-casing convention this file uses;
-`startSnakes`, `directionVectors`, and `opposite` move here too as
-supporting constants, unchanged.)
+same names. The `SCREAMING_SNAKE_CASE` renaming above applies only to the
+six scalar gameplay-tuning numbers (`GRID_SIZE`, `BASE_STEP_MS`, etc.) —
+`startSnakes`, `directionVectors`, and `opposite` move into this file too,
+as supporting data, but **keep their existing camelCase names**: they're
+compound data structures (an array of starting snakes, a lookup table, a
+lookup table), not scalar tuning constants, so they don't fall under the
+same renaming convention. `cloneStartSnakes`, `tick`, and `queueDirection`
+(steps 15–16) all reference them by these unchanged names.)
 
 **The disposition table.** All 15 of `main.ts`'s current module-level
 `let`s, assigned to exactly one destination — this is the real content of
@@ -1829,7 +1850,7 @@ this step, not the type declaration above:
 | `pausedScreenState` | shell session state, stays a `main.ts`-local `let` |
 | `lastTick` | shell session state, stays a `main.ts`-local `let` — **must not** move into `GameState`; see below |
 | `touchStart` | input-module local (moves to `input.ts` at step 19) |
-| `inputModeOverride` | **not** a `let` at all going forward — read via `storage.ts`'s `getInputModeOverride()` each time it's needed, rather than cached in a module variable |
+| `inputModeOverride` | input-module local, same as `touchStart` — stays a plain `let` in `main.ts` until step 19 relocates it into `input.ts`'s `wireInput` closure, initialized once from `storage.ts`'s `getInputModeOverride()` and updated locally on toggle-click (not re-fetched from storage on every read — it only changes via that one click handler, which already updates both the local value and the persisted one) |
 
 **Why this can't be left to judgement mid-refactor.** `best` and
 `bestAtRoundStart` are both read inside `tick()`/`endGame()`, so this
@@ -1894,10 +1915,12 @@ first assignment.
   ... }` or `state = createInitialState()`.
 - No module-level mutable `let` remains in `main.ts` except the ones step
   11's table marked "stays in `main.ts`" (`screenState`,
-  `pausedScreenState`, `lastTick`) plus whatever `input.ts`/`storage.ts`
-  now own instead (`touchStart` not yet moved — that's step 19;
-  `inputModeOverride` removed entirely per step 11's table, replaced by
-  direct `storage.ts` calls where it's read).
+  `pausedScreenState`, `lastTick`) plus the two input-module-local ones
+  step 11 also named but that this step doesn't touch —
+  `touchStart`/`inputModeOverride` — both untouched until step 19 relocates
+  them into `input.ts`. This step's scope is only the `GameState`-bound
+  `let`s; the "not yet moved" ones aren't a gap in this step, they're
+  explicitly out of scope for it.
 
 ### 13. `dom.ts` (a): move the template and node refs verbatim
 
