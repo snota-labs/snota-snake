@@ -1836,115 +1836,580 @@ first assignment.
 
 ### 13. `dom.ts` (a): move the template and node refs verbatim
 
-*Note: the ~75-line template literal and the ~20 `querySelector` lookups
-move to `dom.ts`, markup byte-identical; `main.ts` still owns all mutation
-logic. Primary exit criterion is step 8's `.shell.outerHTML` snapshot plus
-the aria/`disabled` assertions — those catch this step's characteristic
-failure (a mis-copied selector for a node only touched on a screen the shoot
-doesn't drive, e.g. `#topScoreLabel` or `.continue-button`, or an init-order
-change from splitting the `innerHTML` write from the lookups). Screenshots
-are secondary here; the real visual gate is the next step. Steps 9–12 don't
-touch DOM or CSS, so a diff at 13/14 is still attributable.*
+**File:** `src/dom.ts`. This sub-step moves markup and node lookups only —
+`main.ts` still owns every piece of mutation logic that currently touches
+these nodes; it just reaches them through `dom.ts`'s exports instead of its
+own module-level `const`s.
+
+```ts
+export type DomRefs = {
+  shell: HTMLElement;
+  canvas: HTMLCanvasElement;
+  context: CanvasRenderingContext2D;
+  bottomScoreLabel: HTMLElement;
+  topScoreLabel: HTMLElement;
+  bottomScoreNode: HTMLElement;
+  topScoreNode: HTMLElement;
+  bottomLevelNode: HTMLElement;
+  topLevelNode: HTMLElement;
+  bottomBestNode: HTMLElement;
+  topBestNode: HTMLElement;
+  overlay: HTMLElement;
+  overlayTitle: HTMLElement;
+  overlayScore: HTMLElement;
+  overlayPrimaryButtons: HTMLButtonElement[];
+  overlayMenuButtons: HTMLButtonElement[];
+  startButtons: HTMLButtonElement[];
+  continueButton: HTMLButtonElement;
+  menuButtons: HTMLButtonElement[];
+  turnButtons: HTMLButtonElement[];
+  iosInstallNote: HTMLElement;
+  inputModeButtons: HTMLButtonElement[];
+};
+
+export function mount(root: HTMLElement): DomRefs {
+  root.innerHTML = `
+    <main class="shell" data-mode="one" data-screen="start">
+      <a class="home-link" href="/">Snota Snake</a>
+
+      <section class="start-screen" aria-label="Choose game mode">
+        <div class="input-mode-toggle" role="group" aria-label="Control type">
+          <button type="button" data-input-choice="touch">Phone/tablet</button>
+          <button type="button" data-input-choice="keyboard">Desktop/laptop</button>
+        </div>
+        <div class="start-card">
+          <h1>Snota Snake</h1>
+          <div class="start-actions">
+            <button class="start-button continue-button" type="button">Continue</button>
+            <button class="start-button" data-start-mode="one" type="button">1 player</button>
+            <button class="start-button" data-start-mode="two" type="button">2 player</button>
+          </div>
+          <p class="ios-install-note">Tip: To add this to your Home Screen, tap Share, Add to Home Screen, leave Open as Web App on, then tap Add.</p>
+        </div>
+      </section>
+
+      <section class="player-panel player-panel-top" aria-label="Player two controls">
+        <button class="menu-button" type="button">Menu</button>
+        <div class="scores">
+          <span class="score-tile"><span class="score-label" id="topScoreLabel">P2</span><strong id="topScore">0</strong></span>
+          <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="topLevel">1</strong></span>
+          <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="topBest">0</strong></span>
+        </div>
+        <section class="turn-controls" aria-label="Player two turn controls">
+          <button class="turn-button" data-player="1" data-turn="left" type="button" aria-label="Player two turn left">Left</button>
+          <button class="turn-button" data-player="1" data-turn="right" type="button" aria-label="Player two turn right">Right</button>
+        </section>
+      </section>
+
+      <section class="stage" aria-label="Snake game">
+        <canvas id="board" width="630" height="630" aria-label="Snake board"></canvas>
+        <div class="overlay hidden" id="overlay">
+          <div class="overlay-actions overlay-actions-top" aria-label="Player two round actions">
+            <button class="overlay-primary" type="button">Next round</button>
+            <button class="overlay-menu" type="button">Menu</button>
+          </div>
+          <div class="overlay-message">
+            <p id="overlayTitle">Game over</p>
+            <p class="overlay-score" id="overlayScore"></p>
+          </div>
+          <div class="overlay-actions overlay-actions-bottom" aria-label="Player one round actions">
+            <button class="overlay-primary" type="button">Try again</button>
+            <button class="overlay-menu" type="button">Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="player-panel player-panel-bottom" aria-label="Player one controls">
+        <button class="menu-button" type="button">Menu</button>
+        <div class="scores">
+          <span class="score-tile"><span class="score-label" id="bottomScoreLabel">Score</span><strong id="bottomScore">0</strong></span>
+          <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="bottomLevel">1</strong></span>
+          <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="bottomBest">0</strong></span>
+        </div>
+        <section class="turn-controls" aria-label="Player one turn controls">
+          <button class="turn-button" data-player="0" data-turn="left" type="button" aria-label="Player one turn left">Left</button>
+          <button class="turn-button" data-player="0" data-turn="right" type="button" aria-label="Player one turn right">Right</button>
+        </section>
+      </section>
+
+      <div class="keyboard-help keyboard-help-p2" aria-label="Player two uses W A S D">
+        <span class="key-cluster key-cluster-wasd" aria-hidden="true">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+        </span>
+      </div>
+      <div class="keyboard-help keyboard-help-p1" aria-label="Player one uses the arrow keys">
+        <span class="key-cluster key-cluster-arrows" aria-hidden="true">
+          <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
+        </span>
+      </div>
+    </main>
+  `;
+
+  const canvas = root.querySelector<HTMLCanvasElement>("#board")!;
+
+  return {
+    shell: root.querySelector<HTMLElement>(".shell")!,
+    canvas,
+    context: canvas.getContext("2d")!,
+    bottomScoreLabel: root.querySelector<HTMLElement>("#bottomScoreLabel")!,
+    topScoreLabel: root.querySelector<HTMLElement>("#topScoreLabel")!,
+    bottomScoreNode: root.querySelector<HTMLElement>("#bottomScore")!,
+    topScoreNode: root.querySelector<HTMLElement>("#topScore")!,
+    bottomLevelNode: root.querySelector<HTMLElement>("#bottomLevel")!,
+    topLevelNode: root.querySelector<HTMLElement>("#topLevel")!,
+    bottomBestNode: root.querySelector<HTMLElement>("#bottomBest")!,
+    topBestNode: root.querySelector<HTMLElement>("#topBest")!,
+    overlay: root.querySelector<HTMLElement>("#overlay")!,
+    overlayTitle: root.querySelector<HTMLElement>("#overlayTitle")!,
+    overlayScore: root.querySelector<HTMLElement>("#overlayScore")!,
+    overlayPrimaryButtons: [...root.querySelectorAll<HTMLButtonElement>(".overlay-primary")],
+    overlayMenuButtons: [...root.querySelectorAll<HTMLButtonElement>(".overlay-menu")],
+    startButtons: [...root.querySelectorAll<HTMLButtonElement>(".start-button")],
+    continueButton: root.querySelector<HTMLButtonElement>(".continue-button")!,
+    menuButtons: [...root.querySelectorAll<HTMLButtonElement>(".menu-button")],
+    turnButtons: [...root.querySelectorAll<HTMLButtonElement>(".turn-button")],
+    iosInstallNote: root.querySelector<HTMLElement>(".ios-install-note")!,
+    inputModeButtons: [...root.querySelectorAll<HTMLButtonElement>("[data-input-choice]")],
+  };
+}
+```
+
+The template string above is copied verbatim from `main.ts:63–137` —
+**copy it exactly, do not retype it**; this step's entire risk profile is
+about that string staying byte-identical.
+
+**`main.ts` change, this sub-step only:** replace the `document.querySelector<...>()!`
+block (today's ~20 module-level `const`s) with
+`const dom = mount(document.querySelector<HTMLDivElement>("#app")!);`
+followed by `const { shell, canvas, context, bottomScoreLabel, ... } =
+dom;` — destructuring into the same local names `main.ts` already uses, so
+every other line in `main.ts` is untouched by this sub-step. All mutation
+logic (`updateHud`, `endGame`, `draw`, event listeners) stays exactly where
+it is today, just reading these destructured names as before.
+
+**Exit criteria:** step 8's `.shell.outerHTML` snapshot (captured at the
+initial `"start"` state) passes byte-for-byte; step 8's aria-label,
+`role="group"`, button-count, and `.turn-button` `disabled` assertions all
+pass unmodified — these catch this step's characteristic failure (a
+mis-copied selector for a node only touched on a screen the baseline
+shoot doesn't drive, e.g. `#topScoreLabel` or `.continue-button`, or an
+init-order bug from splitting the `innerHTML` write from the lookups).
+Screenshots are a secondary check here, not the primary one — the real
+visual-risk step is next.
 
 ### 14. `dom.ts` (b): HUD, screen and overlay toggles behind an interface
 
-*Note: **this is the visual-stability risk step, not step 13.** It takes
-over writing precisely the attributes `styles.css` keys ~25 selectors off:
-`shell.dataset.mode`/`dataset.screen` (incl.
-`.shell[data-screen="start"] .stage { display: none }`,
-`.shell[data-screen="playing"] .player-panel-bottom`,
-`.shell[data-screen="playing"][data-mode="two"] .player-panel-top`),
-`overlay.classList` `hidden`, `continueButton.hidden`, and
-`turnButtons[].disabled` (which every `:focus-visible:not(:disabled)` rule
-and the `@media (hover)` block depend on). Also: `updateHud` taking
-`GameState` (defined at step 11, so no throwaway props bag); the DOM half of
-`endGame` and its siblings — overlay title/score composition including the
-`score > bestAtRoundStart` → "High score!"/"Nice try!" decision, rewriting
-both `.overlay-primary` labels between "Next round"/"Try again", and the
-equivalent overlay-visibility/HUD calls inside `resetRound`/`startGame`/
-`startNextRound`/`showMenuScreen`/`continueGame` (step 0's register — five
-functions, not four; `startNextRound` is a distinct top-level transition
-that shares `resetRound` with `startGame` under different surrounding
-context, so it needs the same naming rather than an assumption that fixing
-`resetRound` covers it. These get the same split treatment as `endGame`,
-decided at step 16, but their DOM-facing halves land here); and the
-template's branding literals wired to `config.ts` (deferred from step 9),
-guarded by the step-8 snapshot. **Names and owns two `dom.ts` setters**,
-per step 0's register, closing both DOM writes `applyInputMode()` makes
-today (not just the dataset one) plus the install-note visibility write:
-`setInputModeUI(mode)` — sets `documentElement.dataset.inputMode` **and**
-syncs `aria-pressed` on every `[data-input-choice]` button (step 8's
-characterization suite already requires that syncing; it's one function so
-it can't be forgotten piecemeal) — and `setIosInstallNoteVisible(visible)`,
-replacing the direct `iosInstallNote.hidden` write. `input.ts` (step 19)
-computes the mode and the `shouldShowIosInstallNote()` result and calls
-both; it performs no DOM writes of its own.
-**Screenshot gate covers steps 13+14 as a pair.***
+**This is the visual-stability risk step, not step 13.** It takes over
+writing the attributes `styles.css` keys ~25 selectors off — `data-mode`/
+`data-screen`, `overlay`'s `hidden` class, `continueButton.hidden`,
+`turnButtons[].disabled` — plus everything `applyInputMode()` and
+`shouldShowIosInstallNote()`'s results currently write to the DOM.
+
+```ts
+import type { GameState, PlayerIndex, ScreenState } from "./game-logic";
+import type { DomRefs } from "./dom"; // (same file; illustrative import path)
+
+export function updateHud(
+  dom: DomRefs,
+  state: GameState,
+  screenState: ScreenState,
+  best: number,
+): void {
+  dom.shell.dataset.mode = state.twoPlayer ? "two" : "one";
+  dom.shell.dataset.screen = screenState;
+  dom.bottomScoreLabel.textContent = "Score";
+  dom.topScoreLabel.textContent = state.twoPlayer ? "Score" : "P2";
+  dom.bottomScoreNode.textContent = state.twoPlayer
+    ? `${state.matchWins[0]}-${state.matchWins[1]}`
+    : String(state.snakes[0].score);
+  dom.topScoreNode.textContent = state.twoPlayer
+    ? `${state.matchWins[1]}-${state.matchWins[0]}`
+    : String(state.snakes[1].score);
+  dom.bottomLevelNode.textContent = String(state.level);
+  dom.topLevelNode.textContent = String(state.level);
+  dom.bottomBestNode.textContent = String(best);
+  dom.topBestNode.textContent = String(best);
+  dom.continueButton.hidden = screenState !== "menu";
+  dom.turnButtons.forEach((button) => {
+    button.disabled = screenState !== "playing";
+  });
+}
+
+export function setOverlayHidden(dom: DomRefs, hidden: boolean): void {
+  dom.overlay.classList.toggle("hidden", hidden);
+}
+
+export function setOverlayForRoundEnd(
+  dom: DomRefs,
+  opts: {
+    twoPlayer: boolean;
+    winner: PlayerIndex | null;
+    matchWins: [number, number];
+    score: number;
+    isHighScore: boolean;
+  },
+): void {
+  if (opts.twoPlayer) {
+    dom.overlayTitle.textContent =
+      opts.winner === null ? "Draw!" : `${opts.winner === 0 ? "Red" : "Blue"} wins!`;
+    dom.overlayScore.textContent = `Red: ${opts.matchWins[0]} - Blue: ${opts.matchWins[1]}`;
+    dom.overlayPrimaryButtons.forEach((b) => { b.textContent = "Next round"; });
+  } else {
+    dom.overlayTitle.textContent = opts.isHighScore ? "High score!" : "Nice try!";
+    dom.overlayScore.textContent = `Score: ${opts.score}`;
+    dom.overlayPrimaryButtons.forEach((b) => { b.textContent = "Try again"; });
+  }
+  setOverlayHidden(dom, false);
+}
+
+export function setInputModeUI(dom: DomRefs, mode: "touch" | "keyboard"): void {
+  document.documentElement.dataset.inputMode = mode;
+  dom.inputModeButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.inputChoice === mode));
+  });
+}
+
+export function setIosInstallNoteVisible(dom: DomRefs, visible: boolean): void {
+  dom.iosInstallNote.hidden = !visible;
+}
+```
+
+`setOverlayForRoundEnd` takes `winner: PlayerIndex | null` and pre-computed
+`isHighScore`/`score`, not raw `GameState` — the "Red"/"Blue" label mapping
+is display-only text used in exactly one place, so it stays a local literal
+here rather than a new `config.ts` entry (no duplication exists to justify
+centralizing it; that would be ceremony beyond what this project's "hygiene,
+not rigor" bar asks for).
+
+**Who calls these, and with what — five functions, three of them touch
+`GameState`, two don't.** `resetRound`/`startGame`/`startNextRound` (step
+16, next) genuinely mutate `GameState`, so their DOM-facing tails are calls
+into the functions above from wherever those three end up being invoked.
+`showMenuScreen`/`continueGame`, on inspection, **mutate no `GameState`
+field at all** — `screenState`, `pausedScreenState`, and `lastTick` are all
+shell-local per step 11's disposition table, so these two functions stay
+entirely in `main.ts` (toggling those locals) plus calls into `dom.ts`
+above; they get **no** corresponding `game-logic.ts` function, correcting
+this plan's earlier assumption that all five functions would split into a
+core half and a DOM half. This step only lands the `dom.ts` side of all
+five; whichever of `main.ts`'s versions of these five functions still
+exist after this step keep calling the same logic they do today, just
+routed through the functions above instead of touching `document`
+directly. `startGame`/`startNextRound`/`resetRound` themselves don't move
+to `game-logic.ts` until step 16 — this step only changes what they call
+for their DOM effects.
+
+**`documentElement.dataset.inputMode` and `aria-pressed`, together.**
+`applyInputMode()` makes two DOM writes today; `setInputModeUI` above
+makes both from one call so neither can be updated without the other.
+`input.ts` (step 19) computes the mode and calls `setInputModeUI` — it
+performs no DOM write of its own. Same pattern for
+`setIosInstallNoteVisible`: `input.ts` computes
+`shouldShowIosInstallNote()`'s result and calls this setter; the direct
+`iosInstallNote.hidden = ...` write in `main.ts`'s init sequence is
+removed.
+
+**Exit criteria:** step 8's full characterization suite passes unmodified
+(this is the step most likely to break the accessibility and HUD-call-site
+assertions, since it's rewriting exactly what they check). **Screenshot
+gate covers this step and step 13 together** — re-shoot the full step-3
+baseline set, expect zero diff. Given steps 9–12 touch neither DOM nor CSS,
+any diff found here is attributable to 13 or 14, not something earlier.
 
 ### 15. `game-logic.ts` (b): pure helpers over `GameState`
 
-*Note: `wrap`, direction/turn tables, collision predicates,
-`currentLevel`/`currentStepMs`, `placeFood` with injected RNG,
-`queueDirection` + `turn()` (the latter has no owner in the Design
-Overview's module table today), and the remaining pure selectors —
-`roundWinner`, `totalScore`, and **`getActiveSnakes`**, named explicitly
-because it's a genuine cross-module dependency: `tick()` and `placeFood()`
-(core) and `draw()`/`computeDrawCommands` (render, step 18) all read
-`twoPlayer ? snakes : [snakes[0]]` through it, so it needs one owner, not an
-implicit assumption in each caller. All take `GameState`, which exists and
-is adopted by now, so no provisional signatures get invented and rewritten.
-**Exit criterion: step-8 suite green**, same as every other step in this
-spine — this is the step most likely to introduce a subtle reimplementation
-bug (an off-by-one in `wrap`, a flipped `turn` table entry) that a
-same-author unit test can miss because it's checked against the same
-mistaken mental model that produced the bug; the characterization suite is
-what catches that. Unit tests per helper, plus a 1P/2P case for
-`getActiveSnakes`' selection.*
+```ts
+export function wrap(cell: Cell): Cell {
+  return {
+    x: (cell.x + GRID_SIZE) % GRID_SIZE,
+    y: (cell.y + GRID_SIZE) % GRID_SIZE,
+  };
+}
 
-### 16. `game-logic.ts` (c): `tick` as a pure state → state function
+export function getActiveSnakes(state: GameState): SnakeState[] {
+  return state.twoPlayer ? state.snakes : [state.snakes[0]];
+}
 
-*Note: the highest-risk step. Spell out the signature and the returned
-events (ate food, round ended). `endGame()` does five separate things and
-each needs a named owner: (1) sets `gameOver`/`screenState`; (2)
-`roundWinner()` and `matchWins[winner] += 1` — round/match bookkeeping the
-module table assigns to the **core**, not `main.ts`; (3) overlay text
-composition and (4) the `.overlay-primary` label rewrite — both `dom.ts`, by
-step 14; (5) unhiding the overlay and calling `updateHud()`. `resetRound`,
-`startGame`, `startNextRound`, `showMenuScreen` and `continueGame` are the
-same shape — each mixes core-state mutation (`snakes =`, `matchWins =`,
-`level = 1`, `screenState =`) with shell side effects (`overlay.classList`,
-`updateHud()`) — and get a similar split here, **not an identical one**:
-state-mutation halves into `game-logic.ts` as named transitions (consistent
-with the module table's "round/match bookkeeping" ownership), DOM-facing
-halves called from `main.ts` into the step-14 `dom.ts` interface. The
-wrinkle `endGame` doesn't have: `resetRound` and `continueGame` also set
-`lastTick = 0`, and step 11 keeps `lastTick` out of `GameState` — so for
-these two the split is three-way (core / `main.ts`'s residual orchestrator
-glue, which sets `lastTick` / `dom.ts`), and `startNextRound` and
-`startGame` both call `resetRound` but aren't identical to each other
-(`startGame` additionally resets `twoPlayer`/`matchWins` first) — name each
-of the five separately rather than fixing `resetRound` once and assuming
-its two callers are covered. Also hoists the `setBestIfHigher` call out of
-`tick` into `main.ts`. Guarded by step 8's
-suite before and step 17's playtest after. **Commit policy:** this is the
-one step allowed mid-flight red commits per step 0 — only the step's final
-commit has to be green; state the internal checkpoints (e.g. one per
-function moved) so "red" never means "uncommitted work with no diff to
-review." Full unit matrix: movement, wrap, self/other/head-on collision,
-scoring, leveling, shared 2P speed.*
+export function totalScore(state: GameState): number {
+  return getActiveSnakes(state).reduce((sum, snake) => sum + snake.score, 0);
+}
+
+export function currentLevel(state: GameState): number {
+  return Math.floor(totalScore(state) / POINTS_PER_LEVEL) + 1;
+}
+
+export function currentStepMs(state: GameState): number {
+  return Math.max(MINIMUM_STEP_MS, BASE_STEP_MS - (state.level - 1) * SPEEDUP_PER_LEVEL_MS);
+}
+
+export function roundWinner(state: GameState): PlayerIndex | null {
+  if (state.snakes[0].alive === state.snakes[1].alive) return null;
+  return state.snakes[0].alive ? 0 : 1;
+}
+
+export function placeFood(state: GameState, random: () => number = Math.random): Cell {
+  let candidate: Cell;
+  do {
+    candidate = {
+      x: Math.floor(random() * GRID_SIZE),
+      y: Math.floor(random() * GRID_SIZE),
+    };
+  } while (
+    getActiveSnakes(state).some((snake) =>
+      snake.body.some((cell) => cell.x === candidate.x && cell.y === candidate.y),
+    )
+  );
+  return candidate;
+}
+
+const turnTable: Record<Direction, { left: Direction; right: Direction }> = {
+  up: { left: "left", right: "right" },
+  right: { left: "up", right: "down" },
+  down: { left: "right", right: "left" },
+  left: { left: "down", right: "up" },
+};
+
+export function queueDirection(state: GameState, player: PlayerIndex, candidate: Direction): void {
+  const snake = state.snakes[player];
+  const queue = state.directionQueues[player];
+  const lastDirection = queue[queue.length - 1] ?? snake.direction;
+  if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  if (queue.length >= 4) return; // step 7's bound
+  queue.push(candidate);
+}
+
+export function turn(state: GameState, player: PlayerIndex, side: TurnSide): void {
+  const snake = state.snakes[player];
+  const queue = state.directionQueues[player];
+  const baseDirection = queue[queue.length - 1] ?? snake.direction;
+  queueDirection(state, player, turnTable[baseDirection][side]);
+}
+```
+
+`getActiveSnakes` is named and owned here explicitly, not left as an
+assumption inside each caller: `tick()` (step 16) and `placeFood` above
+both need it in the core, and `computeDrawCommands` (step 18) needs the
+identical selection logic on the render side — a single owner means both
+call sites share one definition instead of two independently-maintained
+copies of `twoPlayer ? snakes : [snakes[0]]`.
+
+`queueDirection`/`turn`/`placeFood` mutate `state` in place (push onto
+`state.directionQueues[player]`, no return value) — consistent with the
+architecture's actual choice (Alternatives §2: single mutable state, not
+immutable data structures throughout). `tick` is the one function in this
+file that returns a result describing what happened rather than only
+mutating — that distinction is what step 16 means by "pure state → state,"
+not a requirement that every function here avoid mutation.
+
+**Exit criterion: step 8's suite green**, same as every other step in this
+spine. This step is the one most likely to introduce a subtle
+reimplementation bug (an off-by-one in `wrap`, a flipped `turnTable`
+entry) that a same-author unit test can miss, since it would be checked
+against the same mistaken mental model that produced the bug — the
+characterization suite, written independently at step 8 against the
+original monolith, is what actually catches that. Unit tests per function
+above, plus explicit 1P/2P cases for `getActiveSnakes` and `totalScore`.
+
+### 16. `game-logic.ts` (c): `tick`, and the three functions that actually mutate `GameState`
+
+**What "pure state → state" means here, concretely.** `GameState` stays a
+plain mutable object (step 12's decision) — this step doesn't rewrite the
+codebase into immutable data structures, which would be disproportionate
+to this project's bar and would contradict Alternatives §2's already-made
+choice. What changes is `tick`'s *contract*: today, callers infer what
+happened (did the round end? was food eaten?) by separately re-reading
+`gameOver`, comparing scores, or calling `roundWinner()` again after the
+fact. The new `tick` still mutates `state` in place, but **returns an
+explicit description of what happened**, so callers stop needing to
+re-derive it:
+
+```ts
+export type TickEvents = {
+  ateFood: boolean;
+  roundEnded: { winner: PlayerIndex | null } | null;
+};
+
+export function tick(state: GameState): TickEvents {
+  const activeSnakes = getActiveSnakes(state);
+  const planned = activeSnakes.map((snake, player) => {
+    snake.direction = state.directionQueues[player].shift() ?? snake.direction;
+    const vector = directionVectors[snake.direction];
+    const head = snake.body[0];
+    const nextHead = wrap({ x: head.x + vector.x, y: head.y + vector.y });
+    return {
+      player: player as PlayerIndex,
+      snake,
+      nextHead,
+      willEat: nextHead.x === state.food.x && nextHead.y === state.food.y,
+    };
+  });
+
+  const deadPlayers = new Set<PlayerIndex>();
+  planned.forEach((plan, index) => {
+    if (deadPlayers.has(plan.player)) return;
+    planned.forEach((otherPlan, otherIndex) => {
+      if (index !== otherIndex && plan.nextHead.x === otherPlan.nextHead.x && plan.nextHead.y === otherPlan.nextHead.y) {
+        deadPlayers.add(plan.player);
+        deadPlayers.add(otherPlan.player);
+      }
+    });
+    activeSnakes.forEach((otherSnake, otherPlayer) => {
+      const body = otherSnake.body;
+      const collisionBody = otherPlayer === plan.player && !plan.willEat ? body.slice(0, -1) : body;
+      if (collisionBody.some((cell) => cell.x === plan.nextHead.x && cell.y === plan.nextHead.y)) {
+        deadPlayers.add(plan.player);
+      }
+    });
+  });
+
+  if (deadPlayers.size > 0) {
+    deadPlayers.forEach((player) => { state.snakes[player].alive = false; });
+    state.gameOver = true;
+    const winner = roundWinner(state);
+    if (winner !== null) state.matchWins[winner] += 1;
+    return { ateFood: false, roundEnded: { winner } };
+  }
+
+  let ateFood = false;
+  planned.forEach((plan) => {
+    plan.snake.body.unshift(plan.nextHead);
+    if (plan.willEat) {
+      plan.snake.score += POINTS_PER_FOOD;
+      ateFood = true;
+    } else {
+      plan.snake.body.pop();
+    }
+  });
+
+  if (ateFood) {
+    state.level = currentLevel(state);
+    state.food = placeFood(state);
+  }
+
+  return { ateFood, roundEnded: null };
+}
+```
+
+Body content is otherwise unchanged from today's `tick()` — only the
+signature, the removal of the direct `localStorage`/DOM/`updateHud()`
+calls it used to make, and the explicit return value are new.
+`setBestIfHigher` no longer lives inside `tick`: the caller (`main.ts`,
+interim, until step 20) checks `events.ateFood` and calls
+`storage.setBestIfHigher(state.snakes[0].score)` itself when appropriate
+(only in single-player mode, per step 7's fix — `!state.twoPlayer &&
+events.ateFood`).
+
+**`resetRound`, `startNextRound`, `startGame` — the three functions that
+genuinely mutate `GameState`** (the other two of the original five,
+`showMenuScreen`/`continueGame`, were established in step 14 to have no
+`GameState` involvement at all and get no function here):
+
+```ts
+export function resetRound(state: GameState, best: number): void {
+  state.snakes = cloneStartSnakes();
+  state.directionQueues = [[], []];
+  state.level = 1;
+  state.gameOver = false;
+  state.food = placeFood(state);
+  state.bestAtRoundStart = best;
+}
+
+export function startNextRound(state: GameState, best: number): void {
+  resetRound(state, best);
+  state.hasStartedRound = true;
+}
+
+export function startGame(state: GameState, twoPlayer: boolean, best: number): void {
+  state.twoPlayer = twoPlayer;
+  state.matchWins = [0, 0];
+  startNextRound(state, best);
+}
+```
+
+`startGame` calling `startNextRound` (rather than duplicating
+`resetRound(...)` + `state.hasStartedRound = true` a second time) is a
+small, safe deduplication of logic that's independently copy-pasted in
+today's `main.ts` — not a behavior change, and not scope creep, since the
+two call sites already did identical things.
+
+`best` is passed in as a parameter, not read from inside `game-logic.ts`
+— this file stays free of any `storage.ts`/DOM dependency. `main.ts`
+(interim, until step 20 finalizes the orchestrator) calls
+`storage.getBest()` immediately before calling any of the three functions
+above and passes the result through.
+
+**What's left in `main.ts` after this step for these five call sites:**
+`lastTick = 0` (only `resetRound`'s and `continueGame`'s callers need
+this — stays a plain local assignment, never moves, per step 11), the
+`screenState` transition itself, and the corresponding calls into step
+14's `dom.ts` functions (`setOverlayHidden`, `setOverlayForRoundEnd`,
+`updateHud`). None of this is new logic — it's today's `main.ts` code with
+the `GameState`-mutating lines and DOM-touching lines replaced by calls
+into `game-logic.ts` and `dom.ts` respectively. `endGame()` as a
+standalone named function disappears entirely: its five original
+responsibilities are now, respectively, inside `tick()` (setting
+`gameOver`, computing the winner, updating `matchWins`), inside `dom.ts`
+(`setOverlayForRoundEnd`, called by `main.ts` when `tick`'s
+`roundEnded` is non-null), and inline in `main.ts`'s tick-scheduling code
+(setting `screenState = "gameOver"`).
+
+**Commit policy.** This is the one step allowed mid-flight red commits per
+step 0 — moving `tick` and the three state-mutating functions together is
+large enough that a strictly-green-every-commit constraint would force
+either one enormous commit or artificial intermediate states that don't
+actually compile. Suggested checkpoints, each its own commit: (1) `tick`
+moved and wired, characterization suite run manually even if red; (2)
+`resetRound`/`startNextRound`/`startGame` moved and wired; (3) `main.ts`'s
+remaining call sites updated, `endGame` deleted, suite green again — this
+final commit is the one that has to pass step 0's definition of done.
+
+**Full unit matrix** (`tests/game-logic-tick.test.ts`): straight movement,
+wrap-around at each edge, self-collision, other-snake-body collision,
+head-on collision (both players die, one score edge case for `roundWinner`
+returning `null`), food eaten (score, `ateFood`, level-up when crossing a
+`POINTS_PER_LEVEL` threshold, new food placed), shared two-player speed
+(both snakes' effective step interval driven by combined score, not
+per-player), and the three state-mutating functions' field-by-field
+effects. Guarded by step 8's suite passing before this step starts and
+step 17's human playtest after it ends.
 
 ### 17. Checkpoint: preview publish and human playtest (non-blocking)
 
-*Note: the core is now pure and the required fixes are in, but the shell is
-still monolithic. Timing, "feel" and turn responsiveness are invisible to
-jsdom tests and still screenshots, and steps 12–16 reworked exactly that.
-Publish via the step-2 pipeline (same shared-origin caveat); the human plays
-1P and 2P for a couple of minutes on a phone and a desktop, confirms the
-speed ramp and turn latency, and mashes turns for five seconds to confirm
-step 7's queue bound holds. **Explicitly non-blocking** — work continues to
-step 18 while waiting; findings route to a named step rather than parking
-the branch in its most-expensive-to-resume state. Step 0 notes this
-pipeline is available ad hoc at any step, not only here.*
+The core is now pure-by-contract and both required fixes are live, but the
+shell (`dom.ts`, `input.ts`, `render.ts`, `main.ts`) is still today's
+monolith calling into the new `game-logic.ts`/`storage.ts` modules. Timing
+feel and turn responsiveness are invisible to both jsdom tests and still
+screenshots, and steps 12 through 16 reworked exactly that code path
+(`GameState` adoption, `tick`'s rewrite). This is the first point where
+that's worth a human, not another automated check.
+
+**Publish** via step 2's pipeline (`--base=/_preview/snake/`, same
+shared-origin caveat — this preview visit also writes real
+`localStorage` values, same as every other use of this pipeline).
+
+**Human checklist** (a few minutes, phone and desktop):
+
+- Play a 1P round to at least level 3; confirm the speed ramp is still
+  perceptible and matches memory of the pre-refactor game (not formally
+  measurable — a "does this feel right" check).
+- Play a 2P round; confirm both snakes still move at the same, shared
+  speed.
+- Mash alternating perpendicular turns (e.g. up/left/up/left) for about
+  five seconds; confirm the snake does not keep turning on its own for a
+  noticeable stretch after input stops (step 7's 4-turn bound holds).
+- Confirm turning still feels immediate, not laggy.
+
+**Explicitly non-blocking.** Work continues to step 18 while this is
+pending — there's no reason to stall the shell work waiting on a human
+five-minute check. If the human finds something, it routes to whichever
+step actually owns the affected code (most likely 16, if it's a `tick`
+timing issue, or 7, if it's the turn-bound feel) rather than being
+silently absorbed here. Step 0 notes this same publish-and-playtest
+pipeline is available ad hoc at any later step too, not only here.
+
+**Exit criteria:** published preview passes step 2's `--smoke` check;
+playtest checklist run once; any finding logged (per step 0's abandonment
+log) with the step it routes to.
 
 ### 18. `render.ts`: draw-command view model and executor
 
