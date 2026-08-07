@@ -1050,90 +1050,423 @@ something."
 
 ### 5. Make the repo public; CI workflow and branch protection
 
-*Note: the Requirements demand CI "enforced as a required check before merge
-(branch protection)", which private snota-labs repos can't have — decision
-taken: the repo goes public. Audit history for anything that shouldn't be
-public first; confirm the no-LICENSE Non-Goal still stands (public without a
-license = all rights reserved, which is fine) or amend it. **State the
-no-go branch for the audit too, not just for step 6's spike:** if it turns
-up something that shouldn't be public, remediation (e.g. a history rewrite)
-is a materially larger, disruptive undertaking than anything else budgeted
-here and interacts badly with a single long-lived branch — stop and re-plan
-rather than pushing through. Then `.github/workflows/ci.yml` running lint,
-typecheck, test and build, with `docker build` on PR/manual only (25 steps ×
-a full `node:24-alpine` `npm ci` is wasteful on every push). Enable the
-required-check rule, **plus a branch-protection rule blocking direct pushes
-to `main` with `ngrims` exempted** (the CLAUDE.md convention is
-task-branch-and-PR always, but the bot account has no standing exception the
-way a human maintainer might need one — e.g. a same-repo hotfix). State that
-this is a stricter, real server-side version of the existing local
-`core.hooksPath` backstop, not a duplicate of it. **State what CI is
-actually worth for steps 5–25**, since nothing merges until step 25: it
-duplicates the local per-step gate minus the smoke check, so CI green does
-not imply the app loads — its real value is a cold-cache clean-machine build
-and Node-version agreement. And exercise the PR trigger now
-(`workflow_dispatch`, or a throwaway draft PR) rather than discovering it on
-merge day — the same anti-pattern step 2 exists to prevent.*
+**Why this step exists.** The Testability & CI Requirement demands CI
+"enforced as a required check before merge (branch protection)." Private
+`snota-labs` repos can't get free branch protection or GitHub Rulesets
+(both are gated behind Team/Enterprise for private repos in this org) — so
+satisfying the Requirement as written means the repo goes public. This was
+confirmed with the human (not re-litigated here); this step executes it.
+
+**Audit before flipping visibility.** Run, from the repo root:
+
+```bash
+git log --all -p | grep -inE 'api[_-]?key|secret|password|token|BEGIN (RSA|OPENSSH|PRIVATE) KEY'
+git log --all --source --remotes --name-only | grep -inE '\.env$|\.pem$|credential'
+```
+
+Also eyeball `git log --oneline --all` for anything sensitive in commit
+messages. This is a small, young repo (one prior merged PR), so this is
+expected to turn up nothing. **No-go branch, stated concretely, same as
+step 6's:** if the audit finds something that shouldn't be public, stop —
+remediation (history rewrite) is a materially larger, more disruptive
+undertaking than anything else in this plan, and doing it on a single
+long-lived branch mid-flight is its own hazard. Re-plan with the human
+before continuing, rather than pushing through.
+
+**Flip visibility:**
+
+```bash
+GH_TOKEN=$(~/bin/snota-gh-token) gh repo edit snota-labs/snota-snake --visibility public --accept-visibility-change-consequences
+```
+
+Confirm the no-LICENSE Non-Goal still holds: public with no `LICENSE` file
+means default copyright (all rights reserved) applies, which is what the
+Non-Goal intends — no change needed, just record that it was checked.
+
+**`.github/workflows/ci.yml`:**
+
+```yaml
+name: CI
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build .
+```
+
+No `push` trigger: nothing merges into `main` until step 25, so there's no
+branch to run continuous push-triggered CI against yet, and step 0's
+per-step local exit criteria already cover the same ground on every commit.
+`docker build` is its own job, on the same two triggers, kept separate from
+`verify` so a slow Docker layer-cache-cold build doesn't block the fast
+feedback of lint/typecheck/test/build (25 steps' worth of pushes running a
+full `node:24-alpine npm ci` in `verify` too would be wasteful).
+
+**Exercise the PR trigger now**, not on merge day: either run
+`workflow_dispatch` manually once against the current branch tip, or open a
+short-lived throwaway PR (`production-grade-rework` → a scratch branch, or
+vice versa) and close it without merging, purely to confirm the
+`pull_request` trigger actually fires and both jobs pass. This is the same
+anti-pattern step 2 exists to prevent for the preview pipeline.
+
+**Branch protection**, via `gh api` or Settings → Branches → Add branch
+protection rule for `main`:
+
+- Require a pull request before merging: **on**.
+- Require status checks to pass before merging: **on**, selecting `verify`
+  (and `docker` if desired — `verify` alone satisfies the Requirement).
+- "Do not allow bypassing the above settings" (classic protection's
+  "include administrators" toggle): **left off**. `ngrims`, as repo owner,
+  has admin rights and can therefore push directly when needed (e.g. a
+  same-repo hotfix); the `snota-lobert` GitHub App's permissions are
+  deliberately scoped to dev-workflow minimum (per this project's global
+  instructions) and hold no admin/bypass rights, so it remains blocked from
+  direct pushes with no separate allowlist entry required. This is the
+  exemption the human asked for, achieved without a special-case rule.
+
+This is a stricter, real, server-side version of the existing local
+`core.hooksPath` push-safety-net hook (which only protects pushes made
+from a machine that has that hook installed) — not a duplicate of it; both
+stay in place.
+
+**What CI is actually worth between here and step 25.** Since nothing
+merges early, CI green does not mean "the app loads" — it duplicates the
+local per-step gate from step 0, minus the runtime smoke check (CI doesn't
+publish anywhere to smoke-check against). Its real value in this window is
+a cold-cache, clean-machine build and confirmation that the pinned Node
+version (`.nvmrc`) actually agrees between local and CI. That's enough to
+justify it running now rather than waiting for step 25.
+
+**Exit criteria:**
+
+- Repo is public; audit results recorded as clean (or the no-go branch was
+  taken instead, in which case this step doesn't close).
+- `.github/workflows/ci.yml` committed; both jobs proven green via a manual
+  `workflow_dispatch` run or throwaway PR.
+- Branch protection rule live on `main`, confirmed via `gh api
+  repos/snota-labs/snota-snake/branches/main/protection` returning the
+  expected required-checks and PR-required settings.
 
 ### 6. Test harness seam for the monolith (go/no-go)
 
-*Note: small spike, explicitly a gate. Importing `main.ts` under jsdom fails
-immediately today: no `#app` element, `window.matchMedia` undefined,
-`canvas.getContext("2d")` returns `null` so the init-time `draw()` throws,
-plus `localStorage`, `requestAnimationFrame`, `navigator.platform`. All state
-is module-level `let`, so each test needs `vi.resetModules()` + a dynamic
-`import()`. **That reload pattern re-runs the monolith's top-level
-`addEventListener` calls on the same jsdom `window`/`document` every time,
-without tearing down the previous set** — left unaddressed, a test file with
-many tests ends up with N accumulated listener sets firing per simulated
-event, which can pass by coincidence in a small file and fail confusingly
-once step 19's `input.ts` re-registers its listeners on every reload. The harness
-must reset the DOM (e.g. a fresh `document.body.innerHTML` and explicit
-listener teardown) between tests, not just reset modules. Deliverable: a
-setup file with those stubs and the teardown, an `advanceTicks(n)`
-time-control helper, a per-test reload helper, and one smoke test that boots
-the monolith and asserts one HUD string. **No-go branch stated concretely,
-not decoratively:** if driving the monolith in jsdom is a swamp, work stops
-and the plan is re-planned — name which subsections get rewritten (7, 8, 21,
-and step 24's human checklist grows) rather than leaving a judgment call to
-be made under sunk-cost pressure.*
+A small, explicitly-gated spike before any characterization tests are
+written. The goal is to prove `main.ts` can be driven under jsdom at all,
+cheaply, before betting steps 7 onward on it.
+
+**What breaks today, importing `main.ts` under jsdom, in order:**
+
+1. No `#app` element exists in a bare jsdom document — the very first line,
+   `document.querySelector<HTMLDivElement>("#app")!.innerHTML = ...`,
+   throws on the non-null assertion.
+2. `window.matchMedia` is undefined in jsdom by default —
+   `window.matchMedia("(hover: hover) and (pointer: fine)")` throws.
+3. `canvas.getContext("2d")` returns `null` in jsdom (no 2D rendering
+   implementation) — the init-time `draw()` call dereferences it and
+   throws.
+4. `localStorage`, `requestAnimationFrame`, and `navigator.platform` /
+   `navigator.maxTouchPoints` are all read at module load or shortly after.
+
+**File:** `tests/support/harness.ts`, wired into every test file via
+`vitest.config.ts`'s `test.setupFiles`.
+
+**Stubs, installed in a `beforeEach`:**
+
+- Set `document.body.innerHTML = '<div id="app"></div>'` before each
+  import, so `#app` exists.
+- `window.matchMedia = (query) => ({ matches: false, media: query,
+  addEventListener: vi.fn(), removeEventListener: vi.fn(), ... })` — a
+  minimal object satisfying `MediaQueryList`'s shape, with
+  `addEventListener` capturing the callback `applyInputMode` registers so
+  a test can invoke it manually to simulate an input-mode media-query
+  change.
+- `HTMLCanvasElement.prototype.getContext = () => mockContext`, where
+  `mockContext` is a plain object implementing exactly the
+  `CanvasRenderingContext2D` methods/properties `draw()`, `drawCell()`,
+  and `roundedRect()` call: `clearRect`, `fillRect`,
+  `createLinearGradient` (returning an object with `addColorStop`),
+  `beginPath`, `moveTo`, `lineTo`, `arcTo`, `closePath`, `stroke`, `fill`,
+  plus the writable properties `fillStyle`, `strokeStyle`, `lineWidth`,
+  `shadowColor`, `shadowBlur`. Every method is a `vi.fn()`; nothing needs
+  to actually render pixels for jsdom purposes.
+- `requestAnimationFrame` is replaced with a stub that stores the callback
+  and a controllable `now` counter, rather than jsdom's real timer-driven
+  implementation — this is what `advanceTicks` (below) drives.
+- `navigator.platform` / `navigator.maxTouchPoints` are left at jsdom's
+  defaults unless a specific test needs to simulate iOS (matching
+  `shouldShowIosInstallNote`'s check) — override per-test via
+  `vi.stubGlobal` where needed.
+- `localStorage` is provided natively by jsdom; clear it in `afterEach` so
+  state never leaks between tests.
+
+**Listener teardown.** `vi.resetModules()` plus a dynamic `import()` re-runs
+`main.ts`'s top-level `addEventListener` calls (`window`, `canvas`, the
+`matchMedia` stub) on the same jsdom `window`/`document` every time,
+without removing the previous set — left unaddressed, a test file with many
+tests ends up with N accumulated listener sets firing per simulated event,
+which can pass by coincidence in a small file and fail confusingly later.
+Fix: before each reload, wrap `window.addEventListener` and
+`canvas.addEventListener` to record every registration, and after each test
+remove everything that was recorded and restore the original methods:
+
+```ts
+function trackListeners(target: EventTarget) {
+  const added: [string, EventListenerOrEventListenerObject][] = [];
+  const original = target.addEventListener.bind(target);
+  target.addEventListener = ((type, listener, opts) => {
+    added.push([type, listener as EventListenerOrEventListenerObject]);
+    return original(type, listener, opts);
+  }) as typeof target.addEventListener;
+  return () => {
+    for (const [type, listener] of added) target.removeEventListener(type, listener);
+  };
+}
+```
+
+Apply to `window` and to the canvas element (looked up after each reload,
+since it's recreated with `#app`'s innerHTML each time) in `beforeEach`;
+call the returned teardown function in `afterEach`.
+
+**`advanceTicks(n)`:** calls the stored `requestAnimationFrame` callback
+`n` times, incrementing the stub's `now` counter by 200ms between calls.
+200ms exceeds `currentStepMs()`'s full range (58–116ms) at every level, so
+each call reliably crosses `loop()`'s `time - lastTick >= currentStepMs()`
+threshold and produces exactly one tick, regardless of current level/speed.
+
+**`reload()`:** the per-test import helper —
+`vi.resetModules(); document.body.innerHTML = '<div id="app"></div>';
+await import("../../src/main.ts");` — returning nothing (the monolith has
+no exports); tests interact with it entirely through the DOM and simulated
+events.
+
+**One smoke test** (`tests/support/harness.smoke.test.ts`): boots the
+monolith via `reload()` and asserts
+`document.querySelector(".shell")?.getAttribute("data-screen") === "start"`
+and `document.querySelector("#bottomScore")?.textContent === "0"`.
+
+**No-go branch, stated concretely, not decoratively.** If driving the
+monolith this way turns out to be a swamp — stubs fighting each other,
+listener teardown unreliable, `advanceTicks` producing flaky results — stop
+here and re-plan with the human rather than pushing through under
+sunk-cost pressure. Concretely, that means rewriting: step 7's fixes would
+need to land with narrower, more surgical tests instead of the full
+characterization suite; step 8 shrinks or changes shape; step 21 (which
+ports step 8's suite onto the decomposed modules) has less to port; and
+step 24's human-playtest checklist grows to cover whatever the automated
+suite ends up unable to.
+
+**Exit criteria:** the smoke test passes; running it twice in the same
+`describe` block (proving reload + teardown works repeatedly) still passes
+with no duplicate-firing assertion failures if a second smoke test adds one
+key press and asserts it had exactly one effect.
 
 ### 7. Land the two required behavior fixes against the monolith
 
-*Note: deliberately first, before any restructuring. Both are tiny here —
-the queue cap is one line (`main.ts:444`) and the best-score guard is the
-`total > best` block at L365–373 — and neither needs `config.ts`,
-`storage.ts`, purity, or any seam. Landing them now means: the step-8
-characterization suite pins **correct** behavior once (no
-`it.fails`/flip-later machinery), every step from 9 onward is a strict
-zero-behavior-change refactor, and the branch carries the rework's entire
-user-visible value in two small commits from here on — the only abandonment
-escape hatch available under one-PR-at-the-end. Focused tests for both, on
-the step-6 harness. For the queue fix, removing the cap is necessary but not
-sufficient: audit the other silent-drop paths (`queueDirection`'s
-same/opposite guard, the turn-button state guard), say which are correct
-rejections, and **state the concrete bound that replaces the cap** —
-alternating perpendicular turns mashed for five seconds must not buffer into
-a snake that drives itself.*
+Both required fixes land now, against the monolith, before any
+restructuring — deliberately first, per step 0's decisions and the
+Requirements' framing of both as top-priority correctness issues, not
+nice-to-haves.
+
+**Fix 1: the best-score overwrite.** Today (`main.ts:365–373`):
+
+```ts
+if (ateFood) {
+  level = currentLevel();
+  const total = totalScore();
+  if (total > best) {
+    best = total;
+    localStorage.setItem("snota-snake-best", String(best));
+  }
+  food = placeFood();
+}
+```
+
+`totalScore()` sums *all active snakes* — in two-player mode that's both
+players combined, which can exceed anything a real single-player run
+produces, and nothing here gates the write on `twoPlayer`. Fix:
+
+```ts
+if (ateFood) {
+  level = currentLevel();
+  if (!twoPlayer && snakes[0].score > best) {
+    best = snakes[0].score;
+    localStorage.setItem("snota-snake-best", String(best));
+  }
+  food = placeFood();
+}
+```
+
+In single-player mode `snakes[0].score` already equals `totalScore()`
+(`getActiveSnakes()` returns just `[snakes[0]]`), so this changes nothing
+observable in 1P; it only removes the 2P path's ability to write `best` at
+all. `bestAtRoundStart` (used for the "High score!"/"Nice try!" overlay
+text, set in `resetRound()` from the current `best`) is unrelated to this
+bug and needs no change — confirm it still reads correctly once `best` can
+no longer be inflated by 2P rounds.
+
+**Test** (`tests/game-fixes.test.ts`, driven through the step-6 harness):
+a two-player round totaling more than the current best must leave `best`
+(and the persisted `localStorage` value) unchanged; a single-player round
+scoring above the current best must update both.
+
+**Fix 2: the dropped-turn cap.** Today (`main.ts:437–445`):
+
+```ts
+function queueDirection(player: PlayerIndex, candidate: Direction) {
+  const snake = snakes[player];
+  if (!snake) return;
+  const queue = directionQueues[player];
+  const lastDirection = queue[queue.length - 1] ?? snake.direction;
+  if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  queue.push(candidate);
+  if (queue.length > 2) queue.shift();
+}
+```
+
+**Audit of every early-return/drop path**, since removing the cap alone
+isn't sufficient:
+
+- The `candidate === opposite[lastDirection] || candidate === lastDirection`
+  guard: a **correct rejection**, not a bug. Queuing a 180° reversal is an
+  instant illegal move in this game's rules (colliding with your own neck);
+  queuing the same direction again is a no-op. Neither represents a
+  distinct player intent being lost. No change.
+- The turn-button handler's `if (screenState !== "playing" || (!twoPlayer
+  && player === 1)) return;` guard: also a **correct rejection** — input
+  for a screen that isn't playing, or for a player-two control that
+  doesn't exist in 1P mode, isn't a "dropped turn," it's an input that
+  shouldn't apply. No change.
+- The one real bug: `if (queue.length > 2) queue.shift();` silently
+  discards the oldest queued turn once a third distinct direction is
+  queued within a single tick window. This is what gets fixed.
+
+**The bound that replaces the cap.** Removing the length check entirely
+would let a queue built entirely of same/opposite-rejected-so-only-genuine
+alternating turns grow without limit if a player mashes keys faster than
+the game ticks — at the extreme, a snake could keep "driving itself" on
+stale input long after the player stops. A tick interval is 58–116ms;
+distinguishable, deliberate keystrokes from a human happen no faster than
+roughly every 100–150ms even for fast players, so no more than 2–3 genuine
+turns should ever realistically queue up within one tick window. Cap the
+queue at **4** — comfortable headroom above realistic play, while bounding
+worst-case "drives itself" behavior to at most 4 ticks (under half a
+second at the fastest level, not the open-ended behavior an unbounded
+queue would allow). When the queue is already at the cap, a new candidate
+is **not enqueued** (silently ignored, not swapped in for the oldest) —
+the player has already committed to their next four moves; treat further
+rapid input beyond that as noise rather than displacing an already-queued,
+intentional command:
+
+```ts
+function queueDirection(player: PlayerIndex, candidate: Direction) {
+  const snake = snakes[player];
+  if (!snake) return;
+  const queue = directionQueues[player];
+  const lastDirection = queue[queue.length - 1] ?? snake.direction;
+  if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  if (queue.length >= 4) return;
+  queue.push(candidate);
+}
+```
+
+**Tests:** three rapid, distinct, non-opposite turns queued within one tick
+must all still be applied (the originally-verified gap); five alternating
+perpendicular turns queued within one tick must result in exactly 4 queued
+and the 5th silently ignored, not shifting anything out; a player mashing
+alternating turns continuously for a simulated 5 seconds
+(`advanceTicks`-driven) must never carry more than 4 queued turns at any
+point sampled between ticks.
+
+**Exit criteria:** both fixes committed with their tests, step-6 harness
+smoke test still passing, `npm run lint`/`typecheck`/`build` green.
 
 ### 8. Characterization test suite against the monolith
 
-*Note: transitional jsdom suite pinning post-fix observable behavior — HUD
-text, screen transitions, overlay content, key/pointer handling, plus a
-byte-identical `.shell.outerHTML` snapshot. **Bounded scope, the same
-discipline step 3 applies to screenshots:** name the fixed set of aria
-strings, HUD fields, and transitions covered rather than leaving it
-open-ended — this suite is exercised, unmodified, at nearly every step from
-9 through 20, so its size multiplies the cost of every one of those steps'
-exit criteria. Two things it must also pin that nothing else in the plan
-protects: (a) **accessibility** — every `aria-label` string, `role="group"`,
-`aria-pressed` syncing, `<button>` count, `.turn-button` `disabled` per
-screen (screenshots capture none of this); (b) the **`updateHud()`
-call-site table** — today it's called from 7 places, and a missed one
-leaves a screen frozen with stale `data-screen`, invisible to lint,
-typecheck, build and screenshots. Produce that table as an artifact here,
-while the monolith is still intact; steps 20 and 21 check against it.
-Retired in step 21.*
+A transitional jsdom suite, built on the step-6 harness, pinning today's
+**post-fix** observable behavior so every restructuring step from 9 through
+20 can be checked against it unmodified. Retired at step 21 by porting each
+assertion onto the decomposed modules.
+
+**Bounded scope** (this suite is exercised, unmodified, at nearly every
+step from 9 through 20 — its size multiplies the cost of each of those
+steps' exit criteria, so it's scoped explicitly rather than left
+open-ended):
+
+**File layout**, all under `tests/characterization/`:
+
+- `screens.test.ts` — screen transitions: start→playing(1P) via `"1"` and
+  via the "1 player" button; start→playing(2P) via `"2"` and the "2
+  player" button; playing→menu via `Escape`; menu→playing via `Enter`,
+  `Space`, and the continue button (only when a round was already
+  started — `continueButton` must be `hidden` otherwise); playing→gameOver
+  on collision; gameOver→playing(next round) via `Space`, `Enter`, and the
+  primary overlay button.
+- `hud.test.ts` — HUD text after state changes: score/level/best text
+  nodes update after a tick that eats food; in 2P mode, `bottomScore`
+  reads `${matchWins[0]}-${matchWins[1]}` and `topScore` reads the
+  reversed pair; in 1P mode `topScore`/`topScoreLabel` show player two's
+  raw score under the "P2" label. The **`updateHud()` call-site table**,
+  produced here as a named artifact for steps 20 and 21 to check against:
+  seven call sites — init (after the iOS-note check), `tick()`,
+  `endGame()`, `startNextRound()`, `startGame()`, `showMenuScreen()`,
+  `continueGame()`. A test exists for each: trigger that path, assert the
+  HUD actually reflects the resulting state.
+- `overlay.test.ts` — overlay content: 1P game-over shows "High score!" or
+  "Nice try!" (score-dependent) with `"Score: N"` and both primary buttons
+  reading "Try again"; 2P game-over shows "Draw!" / "Red wins!" / "Blue
+  wins!" with `"Red: X - Blue: Y"` and both primary buttons reading "Next
+  round".
+- `input.test.ts` — key/pointer handling: arrow keys move player one;
+  WASD moves player two in 2P and player one (as an alternate) in 1P;
+  turn buttons respect the `data-player`/`data-turn` guard (disabled
+  outside `"playing"`, and player-two's buttons have no effect in 1P);
+  a canvas swipe (`pointerdown` + `pointerup` with ≥24px displacement)
+  turns player one in the swipe direction.
+- `a11y.test.ts` — every `aria-label` string in the template, asserted
+  verbatim (16 total, from `main.ts:63–138` at draft time): "Choose game
+  mode", "Control type", "Player two controls", "Player two turn
+  controls", "Player two turn left", "Player two turn right", "Snake
+  game", "Snake board", "Player two round actions", "Player one round
+  actions", "Player one controls", "Player one turn controls", "Player one
+  turn left", "Player one turn right", "Player two uses W A S D", "Player
+  one uses the arrow keys". Also: `role="group"` on the input-mode
+  toggle; `aria-pressed` syncing correctly on both toggle buttons after
+  `applyInputMode()` runs; exactly 15 `<button>` elements present in the
+  template; `.turn-button` elements' `disabled` state is `true` on
+  start/menu/gameOver and `false` on playing.
+- `snapshot.test.ts` — one `.shell.outerHTML` byte-identical snapshot,
+  captured at the initial `"start"` screen state immediately after
+  `reload()`, before any interaction. Scoped to this single state
+  deliberately: it exists specifically as step 13's exit criterion (the
+  verbatim template move shouldn't alter rendered markup by even one
+  byte), not as a general-purpose regression net for every screen — a
+  full-markup snapshot at every dynamic state would be brittle against
+  legitimate internal refactors that don't change final output. Every
+  other screen/state is covered by the targeted assertions above instead.
+
+**Exit criteria:** all six files pass against the post-step-7 monolith;
+the `updateHud()` call-site table and the 16-string aria-label list exist
+as named, referenceable artifacts (this file's test descriptions are
+sufficient — no separate document needed) for steps 20 and 21 to check
+against later.
 
 ### 9. `config.ts`: single source of truth
 
