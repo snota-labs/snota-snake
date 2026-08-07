@@ -2040,7 +2040,9 @@ export function mount(): DomRefs {
 }
 ```
 
-The template string above is copied verbatim from `main.ts:63–137` —
+The template string above is copied verbatim from `main.ts:64–137` (the
+template literal's content; line 63 is the assignment and opening backtick,
+not template content) —
 **copy it exactly, do not retype it**; this step's entire risk profile is
 about that string staying byte-identical.
 
@@ -2186,6 +2188,15 @@ gate covers this step and step 13 together** — re-shoot the full step-3
 baseline set, expect zero diff. Given steps 9–12 touch neither DOM nor CSS,
 any diff found here is attributable to 13 or 14, not something earlier.
 
+**Commit checkpoints**, since step 0 names this as one of the three largest
+steps needing worktree-sized chunks: (1) `updateHud` and the
+`data-mode`/`data-screen`/`turnButtons[].disabled` writes; (2)
+`setOverlayHidden`/`setOverlayForRoundEnd` and the overlay text/label
+composition; (3) `setInputModeUI`/`setIosInstallNoteVisible` and wiring the
+template's branding literals to `config.ts`. Each is independently
+reviewable against a specific slice of `styles.css`'s selectors; the
+screenshot gate above runs once, after all three land.
+
 ### 15. `game-logic.ts` (b): pure helpers over `GameState`
 
 ```ts
@@ -2217,6 +2228,15 @@ export function roundWinner(state: GameState): PlayerIndex | null {
   return state.snakes[0].alive ? 0 : 1;
 }
 
+export function cloneStartSnakes(): [SnakeState, SnakeState] {
+  return startSnakes.map((snake) => ({
+    body: snake.body.map((cell) => ({ ...cell })),
+    direction: snake.direction,
+    score: 0,
+    alive: true,
+  })) as [SnakeState, SnakeState];
+}
+
 export function placeFood(state: GameState, random: () => number = Math.random): Cell {
   let candidate: Cell;
   do {
@@ -2241,6 +2261,7 @@ const turnTable: Record<Direction, { left: Direction; right: Direction }> = {
 
 export function queueDirection(state: GameState, player: PlayerIndex, candidate: Direction): void {
   const snake = state.snakes[player];
+  if (!snake) return; // dead code today (PlayerIndex is 0|1, snakes is a fixed tuple) — kept for fidelity with the monolith's version
   const queue = state.directionQueues[player];
   const lastDirection = queue[queue.length - 1] ?? snake.direction;
   if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
@@ -2261,7 +2282,11 @@ assumption inside each caller: `tick()` (step 16) and `placeFood` above
 both need it in the core, and `computeDrawCommands` (step 18) needs the
 identical selection logic on the render side — a single owner means both
 call sites share one definition instead of two independently-maintained
-copies of `twoPlayer ? snakes : [snakes[0]]`.
+copies of `twoPlayer ? snakes : [snakes[0]]`. `cloneStartSnakes` is
+included here too — it consumes `startSnakes` (moved into this file at
+step 11 as a supporting constant) and is what step 16's `resetRound`
+needs; naming it explicitly here means step 16 doesn't reference a
+function this plan never defined.
 
 `queueDirection`/`turn`/`placeFood` mutate `state` in place (push onto
 `state.directionQueues[player]`, no return value) — consistent with the
@@ -2335,8 +2360,8 @@ export function tick(state: GameState): TickEvents {
   if (deadPlayers.size > 0) {
     deadPlayers.forEach((player) => { state.snakes[player].alive = false; });
     state.gameOver = true;
-    const winner = roundWinner(state);
-    if (winner !== null) state.matchWins[winner] += 1;
+    const winner = state.twoPlayer ? roundWinner(state) : null;
+    if (state.twoPlayer && winner !== null) state.matchWins[winner] += 1;
     return { ateFood: false, roundEnded: { winner } };
   }
 
@@ -2368,6 +2393,21 @@ interim, until step 20) checks `events.ateFood` and calls
 `storage.setBestIfHigher(state.snakes[0].score)` itself when appropriate
 (only in single-player mode, per step 7's fix — `!state.twoPlayer &&
 events.ateFood`).
+
+**The winner/`matchWins` computation is gated on `state.twoPlayer`,
+matching today's `endGame()` exactly.** Today's `roundWinner()`/`matchWins`
+increment only happen inside `endGame()`'s `if (twoPlayer)` branch — in
+single-player mode, `getActiveSnakes()` only ever contains `snakes[0]`, so
+on death only `snakes[0].alive` is ever set to `false`, leaving
+`snakes[1].alive` permanently `true` (its `cloneStartSnakes()` default).
+Calling `roundWinner(state)` unconditionally would therefore evaluate
+`snakes[0].alive (false) === snakes[1].alive (true)` → not equal → return
+`1`, silently incrementing `state.matchWins[1]` on **every single-player
+game over** — invisible in the 1P HUD (which shows `snakes[0].score`, not
+`matchWins`) and never reset between "Try again" rounds (only `startGame`
+resets `matchWins`), so it would quietly accumulate across a session. The
+`state.twoPlayer ? roundWinner(state) : null` guard above exists
+specifically to prevent this.
 
 **`resetRound`, `startNextRound`, `startGame` — the three functions that
 genuinely mutate `GameState`** (the other two of the original five,
@@ -2439,9 +2479,17 @@ head-on collision (both players die, one score edge case for `roundWinner`
 returning `null`), food eaten (score, `ateFood`, level-up when crossing a
 `POINTS_PER_LEVEL` threshold, new food placed), shared two-player speed
 (both snakes' effective step interval driven by combined score, not
-per-player), and the three state-mutating functions' field-by-field
+per-player), **a single-player game over leaves `state.matchWins` at
+`[0, 0]`** (the regression test for the gating above — this is the one
+case in the whole matrix that would pass silently wrong without it), and
+the three state-mutating functions' field-by-field
 effects. Guarded by step 8's suite passing before this step starts and
 step 17's human playtest after it ends.
+
+**Exit criteria:** the full unit matrix above passes, including the
+`matchWins`-safety case; step 8's characterization suite passes against
+this step's final commit; `npm run lint`/`typecheck`/`build` green on this
+step's final commit, per step 0.
 
 ### 17. Checkpoint: preview publish and human playtest (non-blocking)
 
