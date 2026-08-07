@@ -685,12 +685,21 @@ a config module the way JS-built markup can).
 - ***Decisions register:** the human decisions this plan depends on, batched
   here so they can be answered once rather than stalling several separate
   steps. Already answered: repo goes public with branch protection (step 5);
-  `resetRound`/`startGame`/`showMenuScreen`/`continueGame` get the same
-  core-state-vs-shell-side-effect split treatment as `endGame` (step 16);
-  `documentElement.dataset.inputMode` is written by a `dom.ts` setter that
-  `input.ts` calls, not written directly by `input.ts` (step 14). Still
-  open, needed before the step named: delete-or-keep `stripModeQuery` (step
-  19), the theme-color mismatch reconciliation (step 23).*
+  `resetRound`/`startGame`/`startNextRound`/`showMenuScreen`/`continueGame`
+  get the same core-state-vs-shell-side-effect split treatment as `endGame`
+  (step 16) — five functions, not four: `startNextRound` shares `resetRound`
+  with `startGame` but is a distinct top-level transition (called from the
+  overlay's "Next round"/"Try again" and Space/Enter on game-over, not the
+  start screen) and needs the same naming, not an assumption that fixing
+  `resetRound` covers it; two DOM writes inside `applyInputMode()` — the
+  `documentElement.dataset.inputMode` write and the `aria-pressed` sync on
+  the toggle buttons — are both written by a single named `dom.ts` setter
+  that `input.ts` calls after computing the mode, not written directly by
+  `input.ts` (step 14); the `iosInstallNote.hidden` write gets the same
+  treatment — a `dom.ts` setter, called from `input.ts` after
+  `shouldShowIosInstallNote()` (step 14/19). Still open, needed before the
+  step named: delete-or-keep `stripModeQuery` (step 19), the theme-color
+  mismatch reconciliation (step 23).*
 
 ### 1. Tooling baseline: Vitest, Biome, Playwright, npm scripts
 
@@ -806,7 +815,7 @@ is module-level `let`, so each test needs `vi.resetModules()` + a dynamic
 without tearing down the previous set** — left unaddressed, a test file with
 many tests ends up with N accumulated listener sets firing per simulated
 event, which can pass by coincidence in a small file and fail confusingly
-once steps 19–20-equivalent modules add their own listeners. The harness
+once step 19's `input.ts` re-registers its listeners on every reload. The harness
 must reset the DOM (e.g. a fresh `document.body.innerHTML` and explicit
 listener teardown) between tests, not just reset modules. Deliverable: a
 setup file with those stubs and the teardown, an `advanceTicks(n)`
@@ -949,14 +958,23 @@ and the `@media (hover)` block depend on). Also: `updateHud` taking
 `score > bestAtRoundStart` → "High score!"/"Nice try!" decision, rewriting
 both `.overlay-primary` labels between "Next round"/"Try again", and the
 equivalent overlay-visibility/HUD calls inside `resetRound`/`startGame`/
-`showMenuScreen`/`continueGame` (step 0's register — these get the same
-split treatment as `endGame`, decided at step 16, but their DOM-facing
-halves land here); and the template's branding literals wired to
-`config.ts` (deferred from step 9), guarded by the step-8 snapshot. **Owns
-the `documentElement.dataset.inputMode` write**, per step 0's register: a
-`dom.ts` setter that `input.ts` (step 19) calls after computing the mode —
-`applyInputMode`'s computation stays in `input.ts`, the DOM write moves
-here. `shouldShowIosInstallNote` still has no home until step 19.
+`startNextRound`/`showMenuScreen`/`continueGame` (step 0's register — five
+functions, not four; `startNextRound` is a distinct top-level transition
+that shares `resetRound` with `startGame` under different surrounding
+context, so it needs the same naming rather than an assumption that fixing
+`resetRound` covers it. These get the same split treatment as `endGame`,
+decided at step 16, but their DOM-facing halves land here); and the
+template's branding literals wired to `config.ts` (deferred from step 9),
+guarded by the step-8 snapshot. **Names and owns two `dom.ts` setters**,
+per step 0's register, closing both DOM writes `applyInputMode()` makes
+today (not just the dataset one) plus the install-note visibility write:
+`setInputModeUI(mode)` — sets `documentElement.dataset.inputMode` **and**
+syncs `aria-pressed` on every `[data-input-choice]` button (step 8's
+characterization suite already requires that syncing; it's one function so
+it can't be forgotten piecemeal) — and `setIosInstallNoteVisible(visible)`,
+replacing the direct `iosInstallNote.hidden` write. `input.ts` (step 19)
+computes the mode and the `shouldShowIosInstallNote()` result and calls
+both; it performs no DOM writes of its own.
 **Screenshot gate covers steps 13+14 as a pair.***
 
 ### 15. `game-logic.ts` (b): pure helpers over `GameState`
@@ -988,14 +1006,22 @@ each needs a named owner: (1) sets `gameOver`/`screenState`; (2)
 module table assigns to the **core**, not `main.ts`; (3) overlay text
 composition and (4) the `.overlay-primary` label rewrite — both `dom.ts`, by
 step 14; (5) unhiding the overlay and calling `updateHud()`. `resetRound`,
-`startGame`, `showMenuScreen` and `continueGame` are the same shape — each
-mixes core-state mutation (`snakes =`, `matchWins =`, `level = 1`,
-`screenState =`) with shell side effects (`overlay.classList`,
-`updateHud()`) — and get the same treatment here: state-mutation halves
-into `game-logic.ts` as named transitions (consistent with the module
-table's "round/match bookkeeping" ownership), DOM-facing halves called from
-`main.ts` into the step-14 `dom.ts` interface. Also hoists the
-`setBestIfHigher` call out of `tick` into `main.ts`. Guarded by step 8's
+`startGame`, `startNextRound`, `showMenuScreen` and `continueGame` are the
+same shape — each mixes core-state mutation (`snakes =`, `matchWins =`,
+`level = 1`, `screenState =`) with shell side effects (`overlay.classList`,
+`updateHud()`) — and get a similar split here, **not an identical one**:
+state-mutation halves into `game-logic.ts` as named transitions (consistent
+with the module table's "round/match bookkeeping" ownership), DOM-facing
+halves called from `main.ts` into the step-14 `dom.ts` interface. The
+wrinkle `endGame` doesn't have: `resetRound` and `continueGame` also set
+`lastTick = 0`, and step 11 keeps `lastTick` out of `GameState` — so for
+these two the split is three-way (core / `main.ts`'s residual orchestrator
+glue, which sets `lastTick` / `dom.ts`), and `startNextRound` and
+`startGame` both call `resetRound` but aren't identical to each other
+(`startGame` additionally resets `twoPlayer`/`matchWins` first) — name each
+of the five separately rather than fixing `resetRound` once and assuming
+its two callers are covered. Also hoists the `setBestIfHigher` call out of
+`tick` into `main.ts`. Guarded by step 8's
 suite before and step 17's playtest after. **Commit policy:** this is the
 one step allowed mid-flight red commits per step 0 — only the step's final
 commit has to be green; state the internal checkpoints (e.g. one per
@@ -1041,15 +1067,17 @@ branches running per keydown or an unstated transitional split; keeping it
 one step removes the seam that risk needs. Covers: arrow/WASD keys, canvas
 swipe detection, turn buttons, Escape/Enter/Space/1/2, start/menu/overlay
 buttons, the input-mode toggle and its `matchMedia` listener (computing the
-mode and calling step 14's `dom.ts` setter — the design conflict is already
-settled by step 11's disposition table and step 0's register: today's
-turn-button handler reads `screenState`/`twoPlayer` and the keydown handler
-branches on `screenState` throughout, i.e. the input layer holds game-state
-knowledge the module table forbids; say which way this resolves and wire
-it), `shouldShowIosInstallNote`, and the open delete-or-keep decision on
-`stripModeQuery` (it strips a `?players=` param nothing reads; if deleted it
-goes on step 23's list). Exports a wiring function taking callbacks. Tests
-via simulated events.*
+mode and calling step 14's `setInputModeUI` setter, never writing
+`documentElement.dataset`/`aria-pressed` directly — the design conflict is
+already settled by step 11's disposition table and step 0's register:
+today's turn-button handler reads `screenState`/`twoPlayer` and the keydown
+handler branches on `screenState` throughout, i.e. the input layer holds
+game-state knowledge the module table forbids; say which way this resolves
+and wire it), `shouldShowIosInstallNote` (computed here, passed to step 14's
+`setIosInstallNoteVisible` — `input.ts` performs no DOM write of its own),
+and the open delete-or-keep decision on `stripModeQuery` (it strips a
+`?players=` param nothing reads; if deleted it goes on step 23's list).
+Exports a wiring function taking callbacks. Tests via simulated events.*
 
 ### 20. `main.ts`: reduce to orchestrator
 
