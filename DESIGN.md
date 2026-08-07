@@ -1470,70 +1470,369 @@ against later.
 
 ### 9. `config.ts`: single source of truth
 
-*Note: branding text, theme + gameplay colors, storage key prefix, home-link
-target, PWA manifest fields. Values stay byte-identical **except the two
-CSS/canvas player colors** (`styles.css`'s `--red-player`/`--blue-player` vs
-`main.ts`'s `snakePaint`), which centralize here too since they're already
-byte-identical values — a zero-visual-diff move, unlike the theme-color
-mismatch below. Keep `index.html`'s `#111827` vs the manifest's `#101318`
-as two separate named fields — reconciling *that* one changes what users
-see and belongs on step 23's deliberate list. The template literal's
-branding strings can't be sourced from config until the template moves, so
-they're wired in step 14 — say so, or the Requirement quietly goes unmet.
-**Owns the `index.html` sync problem** the Design Overview leaves open ("a
-documented convention or a lightweight CI check"): pick one, and if it's a
-check, say explicitly that it amends step 5's workflow. `config.ts` is
-imported by Vite's Node-side config, so it must be free of DOM/CSS side
-effects, and `tsconfig.json` doesn't cover `vite.config.ts` — widen it or
-add a node tsconfig. **Two exit criteria:** built `dist/manifest.webmanifest`
-matches a fresh build of `main` field for field (not the stale `dist/`
-sitting in the working tree); and the chosen `index.html`-sync mechanism is
-proven by deliberately drifting a value and confirming it's caught — the
-mismatch this step exists to prevent is exactly the kind of thing a
-"looks done" check would otherwise miss.*
+**File:** `src/config.ts`. No imports beyond nothing (plain constants), so
+it's safe to import from both browser code (`main.ts` and friends) and
+Vite's Node-side config (`vite.config.ts`).
+
+```ts
+export const BRAND_NAME = "Snota Snake";
+export const BRAND_SHORT_NAME = "Snake";
+export const BRAND_DESCRIPTION = "A fast one- or two-player Snake game.";
+export const HOME_LINK_HREF = "/";
+
+export const IOS_INSTALL_NOTE =
+  "Tip: To add this to your Home Screen, tap Share, Add to Home Screen, leave Open as Web App on, then tap Add.";
+
+export const STORAGE_KEY_PREFIX = "snota-snake-";
+
+// index.html's <meta name="theme-color"> and the PWA manifest's
+// theme_color/background_color are known to disagree today (#111827 vs
+// #101318). Kept as two separate, deliberately-named fields — reconciling
+// which one wins is a visible UX decision, deferred to step 23, not
+// something to paper over here.
+export const INDEX_HTML_THEME_COLOR = "#111827";
+export const MANIFEST_THEME_COLOR = "#101318";
+export const MANIFEST_BACKGROUND_COLOR = "#101318";
+
+// Canvas gameplay palette. PLAYER_PAINT's values are already
+// byte-identical to styles.css's --red-player/--blue-player custom
+// properties — centralizing them here doesn't change a single rendered
+// pixel, it just gives the two already-duplicated copies one documented
+// source, with the sync check below to keep them from silently drifting
+// apart later.
+export const PLAYER_PAINT = [
+  { body: "#e11d48", head: "#fecdd3", glow: "#f4728b", headGlow: "#ffffff" },
+  { body: "#2563eb", head: "#bfdbfe", glow: "#60a5fa", headGlow: "#ffffff" },
+] as const;
+
+export const FOOD_COLOR = "#22c55e";
+export const FOOD_GLOW = "#86efac";
+export const BOARD_GRADIENT_FROM = "#13242a";
+export const BOARD_GRADIENT_TO = "#1d332b";
+export const GRID_LINE_COLOR = "rgba(255,255,255,0.045)";
+
+export const MANIFEST_ICONS = [
+  { src: "icons/pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+  { src: "icons/pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+  { src: "icons/maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+] as const;
+```
+
+Deliberately **not** here: `gridSize`, `baseStepMs`, `pointsPerFood`,
+`pointsPerLevel`, `speedupPerLevelMs`, `minimumStepMs`. Those are gameplay
+*tuning* constants, not config/branding values — the Design Overview's
+module table assigns them to `game-logic.ts`, and they move there at step
+11, not here.
+
+**Not wired into `main.ts` yet.** The template literal's branding strings
+(`home-link` text/`href`, the iOS install note copy, `<h1>Snota Snake</h1>`)
+can't be sourced from `config.ts` until the template itself moves to
+`dom.ts` at step 13 — wiring happens at step 14. Recorded here so the
+Maintainability requirement doesn't quietly go unmet by being forgotten
+between steps.
+
+**`vite.config.ts` wiring** — replace the manifest option's literal values:
+
+```ts
+import {
+  BRAND_NAME, BRAND_SHORT_NAME, BRAND_DESCRIPTION,
+  MANIFEST_BACKGROUND_COLOR, MANIFEST_THEME_COLOR, MANIFEST_ICONS,
+} from "./src/config";
+// ...
+manifest: {
+  name: BRAND_NAME,
+  short_name: BRAND_SHORT_NAME,
+  description: BRAND_DESCRIPTION,
+  start_url: ".",
+  scope: ".",
+  display: "standalone",
+  orientation: "any",
+  background_color: MANIFEST_BACKGROUND_COLOR,
+  theme_color: MANIFEST_THEME_COLOR,
+  categories: ["games"],
+  icons: [...MANIFEST_ICONS],
+},
+```
+
+`config.ts` runs inside Vite's Node-side config loader here, not just the
+browser bundle — confirmed free of DOM/CSS/browser side effects (it's
+nothing but exported constants, so this holds trivially, but state it as a
+constraint for whoever edits it later). `vite.config.ts` isn't covered by
+`tsconfig.json`'s `include`, so `npm run typecheck` doesn't see this file
+today; add `"vite.config.ts"` to `tsconfig.json`'s `include` array
+(`["src", "tests", "vite.config.ts"]`) rather than introducing a second
+tsconfig — a one-line change sufficient for a file this small.
+
+**Owns the `index.html`/`styles.css` sync problem.** Two things can't
+`import` `config.ts` and must be kept in sync by hand otherwise:
+`index.html`'s static `<title>`, `<meta name="description">`, and
+`<meta name="apple-mobile-web-app-title">` tags; and `styles.css`'s
+`--red-player`/`--blue-player` custom properties (used throughout the
+stylesheet for panel accents, borders, and buttons — not dead code, so
+they can't simply be deleted in favor of the TS constant). Chosen
+mechanism: a lightweight CI check, not a documented convention alone — a
+convention relies on someone remembering, exactly the failure mode this
+whole rework exists to close off elsewhere.
+
+**`scripts/check-config-sync.mjs`:** imports the relevant exports from
+`src/config.ts`, reads `index.html` and `src/styles.css` as text, and
+asserts:
+
+- `index.html` contains `<title>${BRAND_NAME}</title>`.
+- `index.html` contains `content="${BRAND_DESCRIPTION}"` on the
+  `description` meta tag.
+- `index.html` contains `content="${BRAND_NAME}"` on the
+  `apple-mobile-web-app-title` meta tag.
+- `styles.css` contains `--red-player: ${PLAYER_PAINT[0].body};` and
+  `--blue-player: ${PLAYER_PAINT[1].body};`.
+
+Deliberately **not** checked: `index.html`'s theme-color meta tag, since
+`INDEX_HTML_THEME_COLOR` and `MANIFEST_THEME_COLOR` are intentionally
+different values right now (see above) — adding a check that would fail
+immediately would be nonsensical. Revisit if step 23 reconciles them.
+
+Wire as `"check:config-sync": "node scripts/check-config-sync.mjs"` in
+`package.json`, and add it as a step in the `verify` job of step 5's CI
+workflow (this step amends that workflow — say so explicitly rather than
+leaving CI frozen at its step-5 shape).
+
+**Exit criteria:**
+
+- `npm run build` succeeds; `dist/manifest.webmanifest`, built fresh from
+  this commit, matches field-for-field what `vite.config.ts` specifies
+  (not the stale `dist/` already sitting in the working tree from an
+  earlier build).
+- `npm run check:config-sync` passes against the current `index.html` and
+  `styles.css`.
+- The check is proven to actually catch drift: temporarily change one
+  watched value (e.g. edit `index.html`'s `<title>` without touching
+  `config.ts`), confirm `check:config-sync` fails, then revert.
 
 ### 10. `storage.ts`: persistence boundary
 
-*Note: typed API (`getBest`, `setBestIfHigher`, input-mode override
-read/write), `try`/`catch` around every `localStorage` access (unhandled
-today — Safari private browsing, quota), keys composed from `config.ts`, and
-the step-7 best-score guard relocated behind `setBestIfHigher`.
-**Backwards compatibility:** real users hold data under the literal keys
-`snota-snake-best` and `snota-snake-input-mode`; a one-hyphen drift in key
-composition silently wipes every user's best score, and a container rollback
-cannot undo it. Unit test asserts the literal strings, not a computed key;
-step 26 adds a built-bundle grep for the same two literals as a deploy gate.*
+**File:** `src/storage.ts`. Depends only on `config.ts` (for
+`STORAGE_KEY_PREFIX`) and the browser's `localStorage`.
+
+```ts
+import { STORAGE_KEY_PREFIX } from "./config";
+
+const BEST_KEY = `${STORAGE_KEY_PREFIX}best`;
+const INPUT_MODE_KEY = `${STORAGE_KEY_PREFIX}input-mode`;
+
+export type InputModeOverride = "touch" | "keyboard" | null;
+
+export function getBest(): number {
+  try {
+    return Number(localStorage.getItem(BEST_KEY) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function setBestIfHigher(score: number): number {
+  const current = getBest();
+  if (score <= current) return current;
+  try {
+    localStorage.setItem(BEST_KEY, String(score));
+  } catch {
+    // Safari private browsing / quota exceeded — best-effort only; the
+    // in-memory value the caller already has is still correct for this
+    // session, it just won't persist.
+  }
+  return score;
+}
+
+export function getInputModeOverride(): InputModeOverride {
+  try {
+    const saved = localStorage.getItem(INPUT_MODE_KEY);
+    return saved === "touch" || saved === "keyboard" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setInputModeOverride(mode: "touch" | "keyboard"): void {
+  try {
+    localStorage.setItem(INPUT_MODE_KEY, mode);
+  } catch {
+    // best-effort, same as above
+  }
+}
+```
+
+**Backwards compatibility, verified concretely.**
+`${STORAGE_KEY_PREFIX}best` must equal the literal string
+`"snota-snake-best"` (today's key), and `${STORAGE_KEY_PREFIX}input-mode`
+must equal `"snota-snake-input-mode"` (today's key) — `STORAGE_KEY_PREFIX`
+is `"snota-snake-"`, so this holds by construction, but it's asserted
+directly rather than trusted, because a one-character drift here would
+silently strand every existing user's best score with no error anywhere in
+the pipeline, and a production rollback (step 26) cannot undo it once it's
+shipped.
+
+**`setBestIfHigher`'s return value matters**: callers (`tick`, once it
+moves to `game-logic.ts` at step 16) need the resulting best score to
+update `GameState`, not just the side effect of persisting it — returning
+it here means the caller doesn't need a separate `getBest()` call
+immediately after.
+
+**Tests** (`tests/storage.test.ts`, run with jsdom's real `localStorage` —
+no mocking needed):
+
+- `getBest()` returns `0` with nothing stored, and the stored number
+  otherwise.
+- `setBestIfHigher(150)` over a current best of `100` updates and persists
+  `150`, and returns `150`.
+- `setBestIfHigher(80)` over a current best of `100` leaves the stored
+  value and the returned value at `100` (this is the fix from step 7,
+  re-tested here at its new home).
+- The literal key assertions above.
+- Simulate a `localStorage.setItem` throw (e.g. `vi.spyOn(Storage.prototype,
+  "setItem").mockImplementation(() => { throw new DOMException("quota"); })`)
+  and confirm `setBestIfHigher` still returns the higher value without
+  throwing.
+- Same throw-simulation for `getBest`/`getInputModeOverride`, confirming
+  they fall back to `0`/`null` rather than propagating the exception.
+
+**Exit criteria:** all tests above pass; `npm run typecheck`/`lint`/`build`
+green; `main.ts` is not yet touched (that's step 16's job for `best`, step
+19's for the input-mode override) — this step only adds the new module and
+its tests.
 
 ### 11. `game-logic.ts` (a): `GameState` shape, constants, and the state disposition table
 
-*Note: define `GameState` and move the gameplay constants — nothing adopts
-it yet. The real deliverable is the **disposition table**: all 15
-module-level `let`s in `main.ts` assigned to exactly one of core
-`GameState` / shell session state that stays in `main.ts` / input-module
-local / storage-derived. This is not bookkeeping — `best`/`bestAtRoundStart`
-are read inside `tick()`/`endGame()` and `bestAtRoundStart` is written in
-`resetRound()`, so the choice sets `tick`'s signature in step 16 and
-`dom.ts`'s in step 14; and `screenState` is read by `loop()`, `endGame()`,
-`updateHud()`, the keydown handler and the turn-button handler, so it also
-settles step 19's "does input get a state getter" question. Leaving this to
-the engineer mid-step is exactly the design-level blunder this plan is
-meant to make impossible. `lastTick` in particular must stay out of
-`GameState`, or the two clocks merge and the step-20 timing check becomes
-impossible.*
+**File:** `src/game-logic.ts`. Nothing adopts this yet — `main.ts` is
+untouched by this step. The deliverable is the type, the moved constants,
+and the disposition table below, which every later step through 20 is
+checked against.
+
+```ts
+export type Direction = "up" | "down" | "left" | "right";
+export type TurnSide = "left" | "right";
+export type PlayerIndex = 0 | 1;
+export type ScreenState = "start" | "menu" | "playing" | "gameOver";
+export type Cell = { x: number; y: number };
+export type SnakeState = {
+  body: Cell[];
+  direction: Direction;
+  score: number;
+  alive: boolean;
+};
+
+export const GRID_SIZE = 21;
+export const BASE_STEP_MS = 116;
+export const POINTS_PER_FOOD = 10;
+export const POINTS_PER_LEVEL = 50;
+export const SPEEDUP_PER_LEVEL_MS = 7;
+export const MINIMUM_STEP_MS = 58;
+
+export type GameState = {
+  snakes: [SnakeState, SnakeState];
+  food: Cell;
+  level: number;
+  twoPlayer: boolean;
+  matchWins: [number, number];
+  gameOver: boolean;
+  hasStartedRound: boolean;
+  bestAtRoundStart: number;
+  directionQueues: [Direction[], Direction[]];
+};
+```
+
+(Values moved verbatim from `main.ts`'s current top-level `const`s of the
+same names, renamed to the constant-casing convention this file uses;
+`startSnakes`, `directionVectors`, and `opposite` move here too as
+supporting constants, unchanged.)
+
+**The disposition table.** All 15 of `main.ts`'s current module-level
+`let`s, assigned to exactly one destination — this is the real content of
+this step, not the type declaration above:
+
+| `let` today | Destination |
+|---|---|
+| `snakes` | `GameState.snakes` |
+| `food` | `GameState.food` |
+| `level` | `GameState.level` |
+| `twoPlayer` | `GameState.twoPlayer` |
+| `matchWins` | `GameState.matchWins` |
+| `gameOver` | `GameState.gameOver` |
+| `hasStartedRound` | `GameState.hasStartedRound` |
+| `bestAtRoundStart` | `GameState.bestAtRoundStart` |
+| `directionQueues` | `GameState.directionQueues` |
+| `best` | **not** `GameState` — storage-derived; read via `storage.ts`'s `getBest()`, written via `setBestIfHigher()`, held only transiently where a caller needs it |
+| `screenState` | shell session state, stays a `main.ts`-local `let` |
+| `pausedScreenState` | shell session state, stays a `main.ts`-local `let` |
+| `lastTick` | shell session state, stays a `main.ts`-local `let` — **must not** move into `GameState`; see below |
+| `touchStart` | input-module local (moves to `input.ts` at step 19) |
+| `inputModeOverride` | **not** a `let` at all going forward — read via `storage.ts`'s `getInputModeOverride()` each time it's needed, rather than cached in a module variable |
+
+**Why this can't be left to judgement mid-refactor.** `best` and
+`bestAtRoundStart` are both read inside `tick()`/`endGame()`, so this
+table's split between "storage-derived" and "`GameState` field" directly
+sets `tick`'s new signature at step 16 and `dom.ts`'s at step 14.
+`screenState` is read by `loop()`, `endGame()`, `updateHud()`, the keydown
+handler, and the turn-button handler — its "stays in `main.ts`" placement
+here is what settles step 19's "does `input.ts` get a state-snapshot
+getter, or does `main.ts` gate" question in the direction of the latter.
+Most importantly: **`lastTick` must stay out of `GameState`.** `loop()`'s
+frame-timing math (`time - lastTick >= currentStepMs()`) is a shell/browser
+concern — rAF timestamps — not a game rule, and if it migrated into the
+"pure core" alongside `level`/`food`/etc., step 20's timing-invariant diff
+review would have nothing to check against, since there'd be no
+non-`GameState` place left where the two clocks could visibly diverge.
+
+**Exit criteria:** `src/game-logic.ts` compiles and exports the above; the
+disposition table exists in this step's write-up as a checklist (all 15
+accounted for, no third option like "TBD"); `main.ts` unchanged; existing
+tests (steps 7, 8, 10) still pass, since nothing consumes `game-logic.ts`
+yet.
 
 ### 12. Adopt `GameState` as the single state holder in `main.ts`
 
-*Note: pure data move — the `let`s designated core in step 11's table
-collapse into one holder, still mutated in place, zero logic change.
-Characteristic failure is aliasing: `snakes`, `food`, `matchWins`,
-`directionQueues` and `level` are currently **reassigned wholesale** by
-`resetRound()`/`startGame()`, not mutated, so the engineer must assign
-fields rather than rebind — one rebind of the holder silently detaches every
-other reader. Exit criterion is therefore the step-8 suite green **plus** a
-diff review confirming: every changed line is a mechanical `x` →
-`state.x`, the holder binding is never reassigned, and `resetRound` assigns
-fields. Exit also: no module-level mutable `let` survives in `main.ts`
-except the holders step 11 named.*
+Pure data move: every `let` step 11's table assigned to `GameState`
+collapses into one holder, still mutated in place — `main.ts` gets one new
+line, `let state: GameState = createInitialState();`, and every reference
+to e.g. `snakes` becomes `state.snakes`. No logic changes anywhere in this
+step.
+
+**The failure mode this step exists to prevent: aliasing via reassignment,
+not mutation.** `resetRound()` and `startGame()` don't mutate `snakes`,
+`food`, `matchWins`, `directionQueues`, or `level` in place today — they
+**reassign** them wholesale (`snakes = cloneStartSnakes()`, `food =
+placeFood()`, `directionQueues = [[], []]`, `level = 1`, `matchWins = [0,
+0]` inside `startGame`). Naively translating `x = y` to `state.x = y` is
+correct — that's still a field assignment on the one shared holder, so
+every other reader still sees the update. The bug this step is specifically
+guarding against is translating it to `state = { ...state, x: y }` or
+similar (rebinding the `state` variable itself, or a piece of it, to a new
+object) — anywhere that happens, every other closure holding a reference
+to the *old* `state` object keeps reading stale data silently, since
+`draw()`, `updateHud()`, `endGame()`, `placeFood()`, and
+`getActiveSnakes()` all close over the same module-level binding today and
+must continue to.
+
+**Concretely:** `createInitialState()` builds the object once;
+`resetRound`/`startGame`/etc. are edited to write `state.snakes = ...`,
+`state.food = ...`, and so on — never `state = ...` anywhere after that
+first assignment.
+
+**Exit criteria:**
+
+- Step 8's characterization suite passes unmodified.
+- A diff review (not just tests — this is a case where a passing test
+  suite can't fully rule out the failure mode, since a rebind only breaks
+  *other* closures' view of state, which the suite exercises through the
+  same call sequence it always has) confirming: every changed line is a
+  mechanical `x` → `state.x` substitution; `state` itself is assigned
+  exactly once, at declaration; every function that mutates `GameState`
+  fields does so via `state.<field> = ...`, never `state = { ...state,
+  ... }` or `state = createInitialState()`.
+- No module-level mutable `let` remains in `main.ts` except the ones step
+  11's table marked "stays in `main.ts`" (`screenState`,
+  `pausedScreenState`, `lastTick`) plus whatever `input.ts`/`storage.ts`
+  now own instead (`touchStart` not yet moved — that's step 19;
+  `inputModeOverride` removed entirely per step 11's table, replaced by
+  direct `storage.ts` calls where it's read).
 
 ### 13. `dom.ts` (a): move the template and node refs verbatim
 
