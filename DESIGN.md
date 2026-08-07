@@ -761,8 +761,14 @@ public first; confirm the no-LICENSE Non-Goal still stands (public without a
 license = all rights reserved, which is fine) or amend it. Then
 `.github/workflows/ci.yml` running lint, typecheck, test and build, with
 `docker build` on PR/manual only (22 steps × a full `node:24-alpine` `npm
-ci` is wasteful on every push). Enable the required-check rule. **State what
-CI is actually worth for steps 5–26**, since nothing merges until step 26:
+ci` is wasteful on every push). Enable the required-check rule, **plus a
+branch-protection rule blocking direct pushes to `main` with `ngrims`
+exempted** (the CLAUDE.md convention is task-branch-and-PR always, but the
+bot account has no standing exception the way a human maintainer might need
+one — e.g. a same-repo hotfix). State that this is a stricter, real
+server-side version of the existing local `core.hooksPath` backstop, not a
+duplicate of it. **State what CI is actually worth for steps 5–26**, since
+nothing merges until step 26:
 it duplicates the local per-step gate minus the smoke check, so CI green
 does not imply the app loads — its real value is a cold-cache clean-machine
 build and Node-version agreement. And exercise the PR trigger now
