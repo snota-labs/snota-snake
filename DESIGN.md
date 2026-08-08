@@ -650,7 +650,7 @@ a config module the way JS-built markup can).
 > review rounds; the notes carry the constraints those rounds surfaced so
 > the writing phase can't lose them.
 
-### 0. How to execute this plan
+### Step 0. How to execute this plan
 
 **Branching and merging.** All work happens on the `production-grade-rework`
 branch already checked out in this repo. There are no intermediate merges
@@ -756,7 +756,7 @@ it first.
   content="#111827">` with the PWA manifest's `#101318`, and if so which
   value wins — step 23.
 
-### 1. Tooling baseline: Vitest, Biome, Playwright, npm scripts
+### Step 1. Tooling baseline: Vitest, Biome, Playwright, npm scripts
 
 **Files touched:** `package.json`, `package-lock.json`, `tsconfig.json`,
 new `biome.json`, new `vitest.config.ts`, new `.dockerignore`, `.gitignore`,
@@ -897,7 +897,7 @@ a clean audit or explicitly accepted exceptions, not silence.
 - `npm run lint` may be red — expected, closed at step 4.
 - `npm audit` run and its output recorded (clean, or exceptions named).
 
-### 2. Preview publish and runtime smoke check, proven on unmodified code
+### Step 2. Preview publish and runtime smoke check, proven on unmodified code
 
 Prove the preview-and-smoke pipeline now, against `main`'s untouched code,
 so it is never first exercised on the day it becomes the release gate.
@@ -966,7 +966,7 @@ stated exception.
 - `npm run smoke -- https://snotalabs.com/_preview/snake/` passes against
   this unmodified build.
 
-### 3. Visual baseline: screenshot harness and "before" capture
+### Step 3. Visual baseline: screenshot harness and "before" capture
 
 **File:** `scripts/screenshots.mjs` (Playwright, committed, deliberately
 excluded from CI per Alternatives §3 — this is a human-eyeballed tool, not
@@ -1043,7 +1043,7 @@ captured from unmodified `main`. State in this step's write-up which
 later gates (steps 4, 13+14, 18, 22, 24) re-shoot the full set versus a
 named subset.
 
-### 4. Biome clean-up: format sweep, then rule triage
+### Step 4. Biome clean-up: format sweep, then rule triage
 
 Two commits, one step.
 
@@ -1079,7 +1079,7 @@ something."
 **Exit criterion for (b):** `npm run lint` exits 0 repo-wide, and
 `biome.json` documents every suppression with a reason.
 
-### 5. Make the repo public; CI workflow and branch protection
+### Step 5. Make the repo public; CI workflow and branch protection
 
 **Why this step exists.** The Testability & CI Requirement demands CI
 "enforced as a required check before merge (branch protection)." Private
@@ -1225,7 +1225,7 @@ justify it running now rather than waiting for step 25.
   be rejected server-side (try it once against a trivial commit, expect the
   push to fail).
 
-### 6. Test harness seam for the monolith (go/no-go)
+### Step 6. Test harness seam for the monolith (go/no-go)
 
 A small, explicitly-gated spike before any characterization tests are
 written. The goal is to prove `main.ts` can be driven under jsdom at all,
@@ -1368,7 +1368,7 @@ suite ends up unable to.
 with no duplicate-firing assertion failures if a second smoke test adds one
 key press and asserts it had exactly one effect.
 
-### 7. Land the two required behavior fixes against the monolith
+### Step 7. Land the two required behavior fixes against the monolith
 
 Both required fixes land now, against the monolith, before any
 restructuring — deliberately first, per step 0's decisions and the
@@ -1488,7 +1488,7 @@ point sampled between ticks.
 **Exit criteria:** both fixes committed with their tests, step-6 harness
 smoke test still passing, `npm run lint`/`typecheck`/`build` green.
 
-### 8. Characterization test suite against the monolith
+### Step 8. Characterization test suite against the monolith
 
 A transitional jsdom suite, built on the step-6 harness, pinning today's
 **post-fix** observable behavior so every restructuring step from 9 through
@@ -1558,7 +1558,7 @@ as named, referenceable artifacts (this file's test descriptions are
 sufficient — no separate document needed) for steps 20 and 21 to check
 against later.
 
-### 9. `config.ts`: single source of truth
+### Step 9. `config.ts`: single source of truth
 
 **File:** `src/config.ts`. No imports beyond nothing (plain constants), so
 it's safe to import from both browser code (`main.ts` and friends) and
@@ -1709,7 +1709,7 @@ leaving CI frozen at its step-5 shape).
   watched value (e.g. edit `index.html`'s `<title>` without touching
   `config.ts`), confirm `check:config-sync` fails, then revert.
 
-### 10. `storage.ts`: persistence boundary
+### Step 10. `storage.ts`: persistence boundary
 
 **File:** `src/storage.ts`. Depends only on `config.ts` (for
 `STORAGE_KEY_PREFIX`) and the browser's `localStorage`.
@@ -1805,7 +1805,7 @@ green; `main.ts` is not yet touched (that's step 16's job for `best`, step
 19's for the input-mode override) — this step only adds the new module and
 its tests.
 
-### 11. `game-logic.ts` (a): `GameState` shape, constants, and the state disposition table
+### Step 11. `game-logic.ts` (a): `GameState` shape, constants, and the state disposition table
 
 **File:** `src/game-logic.ts`. Nothing adopts this yet — `main.ts` is
 untouched by this step. The deliverable is the type, the moved constants,
@@ -1902,7 +1902,7 @@ accounted for, no third option like "TBD"); `main.ts` unchanged; existing
 tests (steps 7, 8, 10) still pass, since nothing consumes `game-logic.ts`
 yet.
 
-### 12. Adopt `GameState` as the single state holder in `main.ts`
+### Step 12. Adopt `GameState` as the single state holder in `main.ts`
 
 Pure data move: every `let` step 11's table assigned to `GameState`
 collapses into one holder, still mutated in place — `main.ts` gets one new
@@ -1953,7 +1953,7 @@ first assignment.
   `let`s; the "not yet moved" ones aren't a gap in this step, they're
   explicitly out of scope for it.
 
-### 13. `dom.ts` (a): move the template and node refs verbatim
+### Step 13. `dom.ts` (a): move the template and node refs verbatim
 
 **File:** `src/dom.ts`. This sub-step moves markup and node lookups only —
 `main.ts` still owns every piece of mutation logic that currently touches
@@ -2137,7 +2137,7 @@ init-order bug from splitting the `innerHTML` write from the lookups).
 Screenshots are a secondary check here, not the primary one — the real
 visual-risk step is next.
 
-### 14. `dom.ts` (b): HUD, screen and overlay toggles behind an interface
+### Step 14. `dom.ts` (b): HUD, screen and overlay toggles behind an interface
 
 **This is the visual-stability risk step, not step 13.** It takes over
 writing the attributes `styles.css` keys ~25 selectors off — `data-mode`/
@@ -2265,7 +2265,7 @@ template's branding literals to `config.ts`. Each is independently
 reviewable against a specific slice of `styles.css`'s selectors; the
 screenshot gate above runs once, after all three land.
 
-### 15. `game-logic.ts` (b): pure helpers over `GameState`
+### Step 15. `game-logic.ts` (b): pure helpers over `GameState`
 
 ```ts
 export function wrap(cell: Cell): Cell {
@@ -2405,7 +2405,7 @@ check than `tests/game-fixes.test.ts`'s harness-driven original, which
 keeps passing unmodified through the harness the same way step 8's suite
 does, and is ported alongside it at step 21.
 
-### 16. `game-logic.ts` (c): `tick`, and the three functions that actually mutate `GameState`
+### Step 16. `game-logic.ts` (c): `tick`, and the three functions that actually mutate `GameState`
 
 **What "pure state → state" means here, concretely.** `GameState` stays a
 plain mutable object (step 12's decision) — this step doesn't rewrite the
@@ -2591,7 +2591,7 @@ step 17's human playtest after it ends.
 this step's final commit; `npm run lint`/`typecheck`/`build` green on this
 step's final commit, per step 0.
 
-### 17. Checkpoint: preview publish and human playtest (non-blocking)
+### Step 17. Checkpoint: preview publish and human playtest (non-blocking)
 
 The core is now pure-by-contract and both required fixes are live, but the
 shell (`dom.ts`, `input.ts`, `render.ts`, `main.ts`) is still today's
@@ -2630,7 +2630,7 @@ about it is specific to this checkpoint.
 playtest checklist run once; any finding logged (per step 0's abandonment
 log) with the step it routes to.
 
-### 18. `render.ts`: draw-command view model and executor
+### Step 18. `render.ts`: draw-command view model and executor
 
 **File:** `src/render.ts`. Split into a pure part (`computeDrawCommands`)
 and a thin, deliberately-untested executor (`paint`), per the Design
@@ -2759,7 +2759,7 @@ is `display: none` — including gameOver deliberately, since the overlay
 scrim (`rgba(9,12,17,0.72)` with a 4px blur) is translucent, so the canvas
 is still visible and could still show a regression underneath it.
 
-### 19. `input.ts`: keyboard, pointer, and environment input
+### Step 19. `input.ts`: keyboard, pointer, and environment input
 
 **File:** `src/input.ts`. One step, not two — the current single `keydown`
 listener relies on early-return sequencing (the start/menu-screen branch
@@ -2945,7 +2945,7 @@ the input-mode toggle updating `localStorage` and calling `setInputModeUI`.
 as modules land — see step 21) still passes for whatever it exercises via
 simulated key/pointer events.
 
-### 20. `main.ts`: reduce to orchestrator
+### Step 20. `main.ts`: reduce to orchestrator
 
 **File:** `src/main.ts`. What's left after every other module has an
 owner: initial state, the rAF loop, tick scheduling, and the small amount
@@ -3113,7 +3113,7 @@ somewhere in the six modules (cross-check against that table directly,
 line by line); step 8's characterization suite (or whatever fraction of it
 hasn't yet been ported per step 21) still passes.
 
-### 21. Behavior test suite on the new seams; retire the transitional tests
+### Step 21. Behavior test suite on the new seams; retire the transitional tests
 
 The refactor's entire premise is zero observable behavior change, which
 means most of step 8's suite doesn't need new assertions written against
@@ -3176,7 +3176,7 @@ app; the table above is complete (every Requirements-section testability
 bullet has at least one row); `tests/characterization/` no longer exists
 as a directory (moved, not copied).
 
-### 22. Zero-diff visual sweep
+### Step 22. Zero-diff visual sweep
 
 The refactor is complete and, by construction, should have changed nothing
 a user can see. Rebuild from the tip of this work, republish to the
@@ -3202,7 +3202,7 @@ unresolved regression still present.
 
 **Exit criteria:** 18/18 shots diff clean against the step-3 baseline.
 
-### 23. Opportunistic UX and rough-edge fixes
+### Step 23. Opportunistic UX and rough-edge fixes
 
 The list accumulated under step 0's opportunistic-fix rule across every
 prior step, applied now as deliberate, individually-reviewable changes —
@@ -3273,7 +3273,7 @@ resolves. Step 24's human checklist re-confirms this explicitly.
 complete, final record of every deliberate visual/behavioral change made
 outside the mechanical refactor.
 
-### 24. Final visual verification and human browser gate
+### Step 24. Final visual verification and human browser gate
 
 **Re-shoot the affected subset** — for this rework, that's the start
 screen (theme-color's `<meta>` tag isn't captured in any screenshot
@@ -3328,7 +3328,7 @@ this step doesn't close on a partial pass.
 **Exit criteria:** every checklist item confirmed; screenshot diff clean;
 no open findings.
 
-### 25. Final hygiene pass and open the PR
+### Step 25. Final hygiene pass and open the PR
 
 **README** (`README.md`): add sections for running tests (`npm run test`),
 linting (`npm run lint`, `npm run format`), typechecking (`npm run
@@ -3392,7 +3392,7 @@ git worktree prune
 **Exit criteria:** PR open, all items above addressed, CI green, review
 requested.
 
-### 26. Release rehearsal, production deploy, and rollback
+### Step 26. Release rehearsal, production deploy, and rollback
 
 **Rehearse before deploying** — the human-tested artifact (step 24's
 preview) and the artifact about to go to production are different builds
