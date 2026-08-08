@@ -2326,7 +2326,13 @@ entry) that a same-author unit test can miss, since it would be checked
 against the same mistaken mental model that produced the bug — the
 characterization suite, written independently at step 8 against the
 original monolith, is what actually catches that. Unit tests per function
-above, plus explicit 1P/2P cases for `getActiveSnakes` and `totalScore`.
+above in `tests/game-logic-helpers.test.ts`, plus explicit 1P/2P cases for
+`getActiveSnakes` and `totalScore`, and a direct (non-harness-driven) unit
+version of the queue-depth-cap cases (`queueDirection` retains 3 rapid
+distinct turns, caps at 4, silently ignores a 5th) — a stronger, lower-level
+check than `tests/game-fixes.test.ts`'s harness-driven original, which
+keeps passing unmodified through the harness the same way step 8's suite
+does, and is ported alongside it at step 21.
 
 ### 16. `game-logic.ts` (c): `tick`, and the three functions that actually mutate `GameState`
 
@@ -3076,7 +3082,7 @@ quietly dropped: every `aria-label`, `role="group"`, `aria-pressed`
 syncing, button count, `.turn-button` `disabled` state). The one thing
 worth strengthening now that modules are real: an explicit test walking
 step 8's `updateHud()` call-site table's seven semantic events — init,
-food-eating tick, round end, `startNextRound`, `startGame`,
+an ordinary tick, round end, `startNextRound`, `startGame`,
 `showMenuScreen`, `continueGame` — each still visibly updates the HUD in
 the decomposed app, closing the loop on the artifact step 8 produced.
 
@@ -3090,7 +3096,7 @@ the decomposed app, closing the loop on the artifact step 8 produced.
 | Two-player score can't overwrite single-player best | `tests/game-fixes.test.ts`, `tests/storage.test.ts` |
 | Screen transitions | `tests/behavior/screens.test.ts` |
 | HUD updates reflecting game state | `tests/behavior/hud.test.ts` |
-| Player interactions → correct in-game effect | `tests/behavior/input.test.ts`, `tests/input.test.ts` |
+| Player interactions → correct in-game effect | `tests/behavior/input.test.ts` (`tests/input.test.ts`, step 19, only covers that the right input dispatches the right *call* against a fake callback object — not the resulting in-game effect; listed here for completeness, not as this row's actual coverage) |
 | Accessibility preserved (aria-labels, focus-visible, keyboard operability) | `tests/behavior/a11y.test.ts` |
 
 **Exit criteria:** all behavior-suite files pass against the decomposed
@@ -3145,10 +3151,18 @@ flashing a different shade first. Concretely: set `config.ts`'s
 which could now collapse to one constant, but keeping both named is
 harmless and self-documents that they're intentionally equal, not
 coincidentally), update `index.html`'s `<meta name="theme-color"
-content="#101318">`, and re-run step 9's `check-config-sync` script — this
-is exactly the kind of drift that check exists to prevent from happening
-*again* after being fixed once. **This is a recommendation, not a
-unilateral decision** — the human reviewing this step's diff makes the
+content="#101318">`. **Also add a new assertion to
+`scripts/check-config-sync.mjs`** for this field — step 9 deliberately
+left it unchecked while the two values were intentionally different
+("adding a check that would fail immediately would be nonsensical"), so
+merely re-running the script proves nothing about this field on its own;
+the check needs a new line, anchored the same way as the other three
+(`index.html` matches `/<meta name="theme-color"
+content="([^"]*)"/` with the captured group equal to
+`INDEX_HTML_THEME_COLOR`), so that *this* drift — the exact kind that
+motivated this reconciliation in the first place — can't silently reopen
+later. **This is a recommendation, not a unilateral decision** — the human
+reviewing this step's diff makes the
 final call; if `#111827` is preferred instead, invert which value config.ts
 and index.html get.
 
@@ -3248,6 +3262,13 @@ no open findings.
 linting (`npm run lint`, `npm run format`), typechecking (`npm run
 typecheck`), and capturing screenshots (`npm run screenshots`) — today's
 README only documents `npm install`/`npm run dev`/`npm run build`/Docker.
+**Also update the existing Docker section** to reflect step 26's
+SHA-tagged convention — today it reads `docker build -t snotalabs-snake .`
+/ `docker run --rm -p 8081:80 snotalabs-snake` (no tag); leaving it as-is
+after this rework would make it stale the moment step 26 lands, since
+that step tags images by commit SHA rather than building untagged. Update
+both commands to include a tag placeholder consistent with step 26's
+convention.
 
 **Final `npm audit`:** re-run; compare against step 1's initial recording —
 confirm still clean or exceptions still accepted, not silently stale.
@@ -3311,42 +3332,85 @@ blocks (`/assets/`, `/icons/`, the `sw.js`/`registerSW.js` no-cache rule,
 workbox's `navigateFallback: "index.html"`) have not been exercised
 anywhere else in this plan.
 
-**Rehearsal, once the PR (step 25) is merged:**
+**Rehearsal, once the PR (step 25) is merged — two parts, because one
+image can't validate both concerns.** The image that actually gets
+deployed is built with the production `base: "/snake/"` (unchanged,
+`vite.config.ts`), so every asset URL in its `dist/index.html` is
+`/snake/assets/...`-prefixed. `nginx.conf`'s location blocks
+(`/assets/`, `/icons/`, `= /manifest.webmanifest`, `sw\.js`/`registerSW\.js`)
+are all root-relative — they only match unprefixed paths. In production
+this works because Caddy strips the `/snake/` prefix before proxying to
+this container for *every* request (the initial page load and every
+follow-up asset/manifest/SW request alike); locally, with no Caddy in
+front, a bare `docker run` + load-the-root-page rehearsal would silently
+fail in a way that has nothing to do with whether this deploy is actually
+correct — the browser would request `/snake/assets/xxxx.js`, nginx's
+`location /` `try_files` fallback would hand back `index.html` for it, and
+the app would never boot. That's the same class of bug step 2 already
+solved for the preview pipeline by overriding `--base`; this step needs
+its own, different fix, since the whole point here is verifying the
+**actual** deployed artifact, not a differently-based stand-in.
+
+*Part A — verify the exact deploy artifact's asset serving,* without a
+full page load:
 
 ```bash
-docker build -t snota-snake:$(git rev-parse --short HEAD) .
-docker run --rm -p 8081:80 snota-snake:$(git rev-parse --short HEAD)
+docker build -t snotalabs-snake:$(git rev-parse --short HEAD) .
+docker run --rm -d -p 8081:80 --name snake-rehearsal snotalabs-snake:$(git rev-parse --short HEAD)
 ```
 
-Load `http://localhost:8081/` (matching the shape `nginx.conf`'s
-`location /` block actually serves — not `/snake/`, since that path prefix
-is a Caddy-level routing concern on the real host, not baked into this
-container's nginx config). Confirm: `/assets/*` and `/icons/*` resolve and
-carry `Cache-Control: public, immutable`; `/manifest.webmanifest` resolves
-with `Cache-Control: no-cache` and `Content-Type:
-application/manifest+json`; `/sw.js` resolves with `Cache-Control:
-no-cache`; run step 2's `--smoke` check against this local container; run
-an SW-scope assertion (registers at the container's root, no
-`/_preview/`/`/snake/` prefix confusion possible here since there's no
-`base` mismatch at this layer); run a bundle grep for the literal strings
-`snota-snake-best` and `snota-snake-input-mode` against the built
-`dist/assets/*.js` inside the image, confirming step 10's key composition
-survived the full pipeline unchanged.
+Confirm directly, at their real root-relative paths (not through `/snake/`
+— nothing at this layer expects that prefix, Caddy supplies it separately
+on the real host): `curl -I http://localhost:8081/assets/<the built JS
+bundle's actual hashed filename>` and `/icons/icon.svg` both return
+`Cache-Control: public, immutable`; `curl -I
+http://localhost:8081/manifest.webmanifest` returns `Cache-Control:
+no-cache` and `Content-Type: application/manifest+json`; `curl -I
+http://localhost:8081/sw.js` returns `Cache-Control: no-cache`. Run a
+bundle grep for the literal strings `snota-snake-best` and
+`snota-snake-input-mode` against `dist/assets/*.js` inside this image,
+confirming step 10's key composition survived the full build pipeline
+unchanged. Stop the container (`docker stop snake-rehearsal`) once done —
+this image is never loaded as a full page locally, by design.
 
-**Deploy that exact image**, not a rebuild — retag and push the same
+*Part B — verify the app actually boots and runs.* This doesn't need
+Docker or `nginx.conf` at all — it's testing app-boot correctness, not
+nginx's serving rules, which is exactly what step 2's preview mechanism
+already does. Build the identical commit with the base overridden the same
+way step 2 does for preview (a rehearsal-only artifact, never deployed,
+never published anywhere):
+
+```bash
+npx vite build --outDir dist-rehearsal --base=/
+npx vite preview --outDir dist-rehearsal --base=/ --port 8082
+```
+
+Load `http://localhost:8082/`; run step 2's `--smoke` check against it;
+run an SW-scope assertion (registers at this server's root, no
+`/snake/`/`/_preview/` prefix confusion possible here). This confirms the
+app itself is correct; Part A confirms the specific artifact and its
+asset-serving headers are correct. Between the two, the deploy has
+actually been verified — neither alone would have been sufficient.
+
+**Deploy the Part A image**, not a rebuild — retag and push the same
 digest just verified:
 
 ```bash
-docker tag snota-snake:$(git rev-parse --short HEAD) <registry>/snota-snake:$(git rev-parse --short HEAD)
-docker push <registry>/snota-snake:$(git rev-parse --short HEAD)
+docker tag snotalabs-snake:$(git rev-parse --short HEAD) <registry>/snotalabs-snake:$(git rev-parse --short HEAD)
+docker push <registry>/snotalabs-snake:$(git rev-parse --short HEAD)
 ```
 
-Production currently runs `snotalabs-snake:latest`, predating the
-SHA-tagged-image requirement adopted for other snota-labs deploys — this
-is the point where it catches up. State plainly: retagging is a deploy
-*procedure* choice made at deploy time, not an edit to `Dockerfile` or
-`nginx.conf` — the "no changes to deployment-layer config" Non-Goal still
-holds, since neither file changes.
+Per this project's hosting records as of late July 2026, production was
+still running `snotalabs-snake:latest`, predating a SHA-tagged-image
+convention adopted for other snota-labs deploys — **verify the currently
+running tag before this deploy** (`docker inspect` the live container, or
+check the hosting setup's operational notes) rather than assuming `:latest`
+is still what's running; if it's already SHA-tagged, this step is simpler
+(a normal tag bump) rather than a first-time convention change. Either
+way: state plainly that retagging is a deploy *procedure* choice made at
+deploy time, not an edit to `Dockerfile` or `nginx.conf` — the "no changes
+to deployment-layer config" Non-Goal still holds, since neither file
+changes.
 
 On the host: swap the running container to the new tag (per this project's
 established container-swap procedure — see the hosting setup
