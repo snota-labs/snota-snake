@@ -662,14 +662,18 @@ of those artifacts has to be preserved across the weeks this project may sit
 idle — they're always re-derivable.
 
 **Execution model.** Per the Working Agreement at the top of this document,
-each step below (or, for the three largest — 14, 16, and 26 — each natural
-internal chunk within it) is implemented in a disposable git worktree
-branched from the current tip of `production-grade-rework`. The engineer
-(or subagent) working the worktree gets that step's full spec below, plus
-pointers to the specific existing code it touches, commits its work there,
-and the resulting diff is reviewed the same way a stranger's PR would be
-before folding those commits onto `production-grade-rework` and discarding
-the worktree. Investigation that doesn't involve writing code (e.g., if step
+each step 1 through 25 below (or, for the two largest of those — 14 and 16
+— each natural internal chunk within it) is implemented in a disposable
+git worktree branched from the current tip of `production-grade-rework`.
+The engineer (or subagent) working the worktree gets that step's full spec
+below, plus pointers to the specific existing code it touches, commits its
+work there, and the resulting diff is reviewed the same way a stranger's
+PR would be before folding those commits onto `production-grade-rework`
+and discarding the worktree. **Step 26 doesn't fit this model** — it runs
+after step 25's PR has merged, against `main` directly, not a
+pre-merge worktree off `production-grade-rework`; treat it as its own
+final commit(s) on `main`, reviewed the same way, not as a worktree branch.
+Investigation that doesn't involve writing code (e.g., if step
 6's feasibility spike needs exploratory reading before any harness code is
 written) uses a no-edit agent first. This machinery is internal to the
 branch: it produces no additional PRs and doesn't conflict with "one PR at
@@ -694,8 +698,9 @@ the end."
 
 **Rollback granularity.** Commits are the unit of rollback for this branch.
 This is why step 25's PR merges with a merge commit or rebase, never a
-squash: squashing would collapse 26 steps' worth of individually-revertible
-commits into one, defeating the point of keeping them small.
+squash: squashing would collapse steps 1–25's worth of
+individually-revertible commits into one, defeating the point of keeping
+them small.
 
 **Abandonment clause.** This is a hobby project — work may pause between any
 two steps for any length of time. Every step, on completion, appends one
@@ -719,15 +724,21 @@ it first.
 
 - The repo goes public, with branch protection blocking direct pushes to
   `main` (exception: `ngrims`) — step 5.
-- `resetRound`, `startGame`, `startNextRound`, `showMenuScreen`, and
-  `continueGame` each split into a core-state-mutation half (moving to
-  `game-logic.ts`) and a DOM-facing half (moving to `dom.ts`) — the same
-  treatment `endGame` gets. Core halves land at step 16, DOM halves at step
-  14. `startNextRound` is named as a fifth function, separate from
-  `resetRound`/`startGame`, because it's a distinct top-level transition
-  (reachable from the overlay's "Next round"/"Try again" and Space/Enter on
-  game-over) that happens to call `resetRound` under different surrounding
-  state than `startGame` does.
+- Of the five functions this plan originally assumed would each split into
+  a core-state half and a DOM half like `endGame` does, only three
+  actually have a `GameState`-mutating half: `resetRound`, `startGame`, and
+  `startNextRound` (core halves at step 16, DOM-facing halves at step 14).
+  `startNextRound` is named separately from `resetRound`/`startGame`
+  because it's a distinct top-level transition (reachable from the
+  overlay's "Next round"/"Try again" and Space/Enter on game-over) that
+  happens to call `resetRound` under different surrounding state than
+  `startGame` does. **`showMenuScreen` and `continueGame` mutate no
+  `GameState` field at all** — everything they touch (`screenState`,
+  `pausedScreenState`, `lastTick`) is shell-local per step 11's disposition
+  table — so they get no `game-logic.ts` function and stay entirely in
+  `main.ts`, calling step 14's `dom.ts` setters directly (established
+  during drafting, at step 14, correcting this earlier five-function
+  assumption).
 - `applyInputMode()`'s two DOM writes — `documentElement.dataset.inputMode`
   and the `aria-pressed` sync on the input-mode toggle buttons — are made by
   one named `dom.ts` setter, `setInputModeUI(mode)`, called from `input.ts`
@@ -739,7 +750,8 @@ it first.
 *Still open — resolve before the step named:*
 
 - Delete or keep `stripModeQuery()` (it strips a `?players=` query
-  parameter that nothing in the app currently reads) — step 19.
+  parameter that nothing in the app currently reads) — recommendation made
+  at step 19, confirmed at step 23.
 - Whether to reconcile `index.html`'s `<meta name="theme-color"
   content="#111827">` with the PWA manifest's `#101318`, and if so which
   value wins — step 23.
@@ -749,10 +761,13 @@ it first.
 **Files touched:** `package.json`, `package-lock.json`, `tsconfig.json`,
 new `biome.json`, new `vitest.config.ts`, new `.dockerignore`, `.gitignore`,
 new `tests/` directory (with a `.gitkeep` placeholder — Git doesn't track
-empty directories, so without one this and `scripts/` below wouldn't
-actually appear in the commit despite this step claiming to add them), new
-`scripts/` directory (`.gitkeep` likewise, until step 3 adds real files to
-it).
+empty directories, so without one this wouldn't actually appear in the
+commit despite this step claiming to add it; `tests/` really does stay
+empty until step 6), new `scripts/` directory (`.gitkeep` likewise, but
+only until **step 2**, not step 3 — step 2 requires a real
+`scripts/screenshots.mjs`/`scripts/smoke.mjs` file to exist for its
+`--smoke` entry point, before step 3 adds the screenshot-capture logic to
+it; the `.gitkeep` is superseded almost immediately, unlike `tests/`'s).
 
 **Dependencies.** Add as devDependencies: `vitest`, `jsdom`,
 `@biomejs/biome`, `playwright-core`. `playwright-core` — not the full
@@ -847,9 +862,15 @@ rules are green vs. suppressed) is step 4's job, not this one.
   "lint": "biome check .",
   "format": "biome format --write .",
   "typecheck": "tsc --noEmit -p tsconfig.json",
-  "screenshots": "node scripts/screenshots.mjs"
+  "screenshots": "node scripts/screenshots.mjs",
+  "smoke": "node scripts/smoke.mjs"
 }
 ```
+
+(`screenshots` and `smoke` both reference files that don't exist until
+steps 3 and 2 respectively — harmless at this point, since nothing runs
+either script until those steps add them; only `npm run test`/`lint`/
+`typecheck`/`build` need to actually work at the end of this step.)
 
 **Node version.** Add `.nvmrc` at the repo root containing `24` (matching
 the Dockerfile's `node:24-alpine`), and add `"engines": { "node": ">=24" }`
@@ -917,10 +938,12 @@ from a browser profile that has never loaded `/_preview/snake/` — otherwise
 it would trivially pass against a value this very pipeline already
 overwrote.
 
-**`--smoke` mode.** Add a second entry point to `scripts/screenshots.mjs`
-(or a small sibling script, `scripts/smoke.mjs` — whichever keeps
-`screenshots.mjs` from growing two unrelated responsibilities; decide at
-implementation time and note the choice) that:
+**`--smoke` mode.** New file, `scripts/smoke.mjs` — not a second entry
+point bolted onto `scripts/screenshots.mjs`, which doesn't exist yet at
+this point in the plan (step 3 creates it). This is the first real file in
+`scripts/` (superseding step 1's `.gitkeep` placeholder there), and keeps
+the screenshot-capture logic step 3 adds later from sharing a file with an
+unrelated responsibility. It:
 
 - launches the published preview URL in headless Chromium,
 - fails if any `console.error`, uncaught exception, or unhandled promise
@@ -1038,8 +1061,10 @@ the visual baseline (step 3) had to exist before this sweep, not after: a
 format-only commit is the first thing in the plan capable of silently
 moving a pixel, and this is the first opportunity to prove it didn't.
 
-**(b) Rule triage.** Run `npm run lint`. `main.ts` has 16 non-null
-assertions (15 `document.querySelector<...>()!` calls plus
+**(b) Rule triage.** Run `npm run lint`. `main.ts` has 17 non-null
+assertions (16 `document.querySelector<...>()!` calls — including the
+`#app` mount-point lookup at the very top of the file, easy to miss since
+it's inline with an assignment rather than its own `const` — plus
 `canvas.getContext("2d")!`) that will trigger Biome's
 `noNonNullAssertion`-style rule (exact rule name depends on the Biome
 version installed at step 1); there will likely be others. For each rule
@@ -1859,7 +1884,11 @@ sets `tick`'s new signature at step 16 and `dom.ts`'s at step 14.
 `screenState` is read by `loop()`, `endGame()`, `updateHud()`, the keydown
 handler, and the turn-button handler — its "stays in `main.ts`" placement
 here is what settles step 19's "does `input.ts` get a state-snapshot
-getter, or does `main.ts` gate" question in the direction of the latter.
+getter, or does `main.ts` gate" question in the direction of the **former**:
+`screenState` staying `main.ts`-local means `input.ts` can't read it
+directly, so it needs read-only accessors passed in (`getScreenState`,
+`isTwoPlayer`) rather than `main.ts` intercepting and gating every input
+event itself — exactly what step 19's `InputCallbacks` provides.
 Most importantly: **`lastTick` must stay out of `GameState`.** `loop()`'s
 frame-timing math (`time - lastTick >= currentStepMs()`) is a shell/browser
 concern — rAF timestamps — not a game rule, and if it migrated into the
@@ -1877,9 +1906,11 @@ yet.
 
 Pure data move: every `let` step 11's table assigned to `GameState`
 collapses into one holder, still mutated in place — `main.ts` gets one new
-line, `let state: GameState = createInitialState();`, and every reference
-to e.g. `snakes` becomes `state.snakes`. No logic changes anywhere in this
-step.
+line, `let state: GameState = gameLogic.createInitialState();` (the
+function itself is defined at step 15, alongside `cloneStartSnakes` and
+`placeFood`, which it composes — not written yet at this point in the
+plan, only referenced), and every reference to e.g. `snakes` becomes
+`state.snakes`. No logic changes anywhere in this step.
 
 **The failure mode this step exists to prevent: aliasing via reassignment,
 not mutation.** `resetRound()` and `startGame()` don't mutate `snakes`,
@@ -2068,6 +2099,20 @@ template literal's content; line 63 is the assignment and opening backtick,
 not template content) —
 **copy it exactly, do not retype it**; this step's entire risk profile is
 about that string staying byte-identical.
+
+**Indentation warning:** the code sample above is shown nested one level
+deeper than `main.ts`'s original (inside `mount() { const root = ...;
+root.innerHTML = \`...\`; }`), so as typeset in this document every line of
+the template has 2 extra leading spaces versus the real file.
+`innerHTML`-inserted whitespace between tags becomes real DOM text nodes,
+which `outerHTML` serializes verbatim — so transcribing this markdown
+block's indentation literally would make `.shell.outerHTML` **not**
+byte-identical to the step-8 baseline, silently failing this step's
+headline exit criterion in a way no screenshot would catch (block-level
+whitespace differences don't render visibly). **Copy the template content
+directly from `main.ts` in the actual repository, not by retyping this
+markdown block** — the two extra leading spaces per line shown here are a
+documentation-formatting artifact, not part of the real string.
 
 **`main.ts` change, this sub-step only:** replace the `document.querySelector<...>()!`
 block (today's ~20 module-level `const`s) with `const dom = mount();`
@@ -2275,6 +2320,23 @@ export function placeFood(state: GameState, random: () => number = Math.random):
   return candidate;
 }
 
+export function createInitialState(): GameState {
+  const snakes = cloneStartSnakes();
+  const state: GameState = {
+    snakes,
+    food: { x: 0, y: 0 }, // placeholder — replaced below, once placeFood has a state to check against
+    level: 1,
+    twoPlayer: false,
+    matchWins: [0, 0],
+    gameOver: false,
+    hasStartedRound: false,
+    bestAtRoundStart: 0,
+    directionQueues: [[], []],
+  };
+  state.food = placeFood(state);
+  return state;
+}
+
 const turnTable: Record<Direction, { left: Direction; right: Direction }> = {
   up: { left: "left", right: "right" },
   right: { left: "up", right: "down" },
@@ -2309,7 +2371,16 @@ copies of `twoPlayer ? snakes : [snakes[0]]`. `cloneStartSnakes` is
 included here too — it consumes `startSnakes` (moved into this file at
 step 11 as a supporting constant) and is what step 16's `resetRound`
 needs; naming it explicitly here means step 16 doesn't reference a
-function this plan never defined.
+function this plan never defined. `createInitialState` is also defined
+here, for the same reason: step 12 introduces `main.ts`'s
+`let state: GameState = createInitialState();` line before this file's
+functions exist yet to name where it comes from — it belongs here,
+exported from `game-logic.ts` alongside `cloneStartSnakes` and
+`placeFood`, which it composes (build the starting snakes, assemble a
+provisional state, then call `placeFood` against that state to get food's
+initial position — mirroring today's own init order, `snakes` then
+`food`). Step 20's `gameLogic.createInitialState()` call resolves to this
+export.
 
 `queueDirection`/`turn`/`placeFood` mutate `state` in place (push onto
 `state.directionQueues[player]`, no return value) — consistent with the
@@ -2551,8 +2622,9 @@ pending — there's no reason to stall the shell work waiting on a human
 five-minute check. If the human finds something, it routes to whichever
 step actually owns the affected code (most likely 16, if it's a `tick`
 timing issue, or 7, if it's the turn-bound feel) rather than being
-silently absorbed here. Step 0 notes this same publish-and-playtest
-pipeline is available ad hoc at any later step too, not only here.
+silently absorbed here. This same publish-and-playtest pipeline (step 2)
+remains available ad hoc at any later step too, not only here — nothing
+about it is specific to this checkpoint.
 
 **Exit criteria:** published preview passes step 2's `--smoke` check;
 playtest checklist run once; any finding logged (per step 0's abandonment
@@ -2859,7 +2931,7 @@ called once, alongside `applyInputMode()`'s initial call. If deleted, add
 it to step 23's opportunistic-fix list as a recorded removal, not a silent
 one.
 
-**Tests** (`tests/input.test.ts`, using the step-6 harness's `reload()`
+**Tests** (`tests/input-wiring.test.ts`, using the step-6 harness's `reload()`
 and simulated `dispatchEvent` calls): each keydown branch above, driven
 with a fake `InputCallbacks` object asserting the right callback fired with
 the right arguments (this avoids re-testing `game-logic.ts`'s behavior —
@@ -3096,7 +3168,7 @@ the decomposed app, closing the loop on the artifact step 8 produced.
 | Two-player score can't overwrite single-player best | `tests/game-fixes.test.ts`, `tests/storage.test.ts` |
 | Screen transitions | `tests/behavior/screens.test.ts` |
 | HUD updates reflecting game state | `tests/behavior/hud.test.ts` |
-| Player interactions → correct in-game effect | `tests/behavior/input.test.ts` (`tests/input.test.ts`, step 19, only covers that the right input dispatches the right *call* against a fake callback object — not the resulting in-game effect; listed here for completeness, not as this row's actual coverage) |
+| Player interactions → correct in-game effect | `tests/behavior/input.test.ts` (`tests/input-wiring.test.ts`, step 19, only covers that the right input dispatches the right *call* against a fake callback object — not the resulting in-game effect; listed here for completeness, not as this row's actual coverage) |
 | Accessibility preserved (aria-labels, focus-visible, keyboard operability) | `tests/behavior/a11y.test.ts` |
 
 **Exit criteria:** all behavior-suite files pass against the decomposed
