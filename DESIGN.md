@@ -325,7 +325,7 @@ low conceptual overhead for a ~600-line game.
 means reworking that update logic, not just relocating side effects — a
 real, bounded one-time cost.
 **Rejected alternatives:** layered-modules-without-purity, MVU/event-bus,
-class-based OOP, ECS — see [Alternatives Considered §1](#1-modulearchitecture-decomposition).
+class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchitecture-decomposition).
 
 | Module | Owns | Does not own |
 |---|---|---|
@@ -394,7 +394,7 @@ trigger the HUD update — mitigated, not eliminated, by naming it
 clearly and keeping the call sites few.
 **Rejected alternatives:** naive re-templating (destroys/recreates DOM
 nodes → layout and focus-loss risk), a vDOM/diffing library, signals,
-pub-sub — see [§2](#2-state-management--game-loop).
+pub-sub — see [§2](#axis-2-state-management--game-loop).
 
 **2. Canvas rendering as a pure function of state.**
 `render.ts` splits into a pure part that turns state into a plain list
@@ -409,7 +409,7 @@ needed.
 **Rejected alternatives:** testing state only (proxy, doesn't cover
 draw-derivation bugs), Playwright browser tests (disproportionate,
 overlaps with required manual screenshots) — see
-[§3](#3-testing-stack).
+[§3](#axis-3-testing-stack).
 
 ### Testing strategy
 
@@ -440,7 +440,7 @@ them. **Con:** `index.html`'s own static `<meta>`/`<title>` tags can't
 `import` a TS module, so keeping them in sync needs a documented
 convention or a lightweight CI check, not new build machinery. Rejected:
 CSS custom properties as the single mechanism — see
-[§5](#5-config-centralization).
+[§5](#axis-5-config-centralization).
 
 **Persistence boundary.** A small typed `storage.ts` API (e.g. `getBest()`,
 `setBestIfHigher(score, opts)`) replaces inline `localStorage` calls. This
@@ -448,7 +448,7 @@ makes the required best-score-overwrite guard a single, directly
 unit-tested function, and gives `localStorage` access-failure handling
 (Safari private browsing, quota errors — unhandled today) one home instead
 of none. Rejected: inline calls scattered across modules — see
-[§6](#6-persistencestorage-module-boundary).
+[§6](#axis-6-persistencestorage-module-boundary).
 
 **DOM template ownership.** The ~75-line template-literal string in
 `main.ts` stays in its current shape; `dom.ts` takes ownership of it and
@@ -456,12 +456,12 @@ thereafter only toggles existing nodes (text/classes/`hidden`), never
 re-templating. No Requirement demands restructuring it, and the
 visual-stability requirement specifically names that restructuring as a
 risk to avoid. Rejected: moving markup into static `index.html`, a
-DOM-builder helper — see [§7](#7-dom-template-authoringownership).
+DOM-builder helper — see [§7](#axis-7-dom-template-authoringownership).
 
 **Lint/format & CI.** Biome (single tool, single config) plus a GitHub
 Actions workflow running lint, typecheck, test, and build as a required PR
 check. Rejected: ESLint + Prettier — see
-[§4](#4-lintformat-tooling).
+[§4](#axis-4-lintformat-tooling).
 
 ## Alternatives Considered
 
@@ -474,7 +474,7 @@ deliberately — future work on this codebase should treat them as
 already-considered-and-discarded, not fresh ideas to revisit without new
 information.
 
-### 1. Module/architecture decomposition
+### Axis 1. Module/architecture decomposition
 
 How `main.ts` splits into units, and what pattern governs the split.
 
@@ -503,7 +503,7 @@ How `main.ts` splits into units, and what pattern governs the split.
   snakes and one food cell don't need it — over-engineering against
   Motivation's "hygiene, not rigor" bar.
 
-### 2. State management / game loop
+### Axis 2. State management / game loop
 
 How game state changes propagate to canvas rendering and DOM/HUD updates.
 
@@ -535,7 +535,7 @@ How game state changes propagate to canvas rendering and DOM/HUD updates.
   handful of state-changing actions and module separation (axis 1)
   already isolates input from game logic.
 
-### 3. Testing stack
+### Axis 3. Testing stack
 
 Framework/approach for both pure-logic unit tests and user-facing behavior
 tests, including how to test canvas-rendered gameplay, since jsdom does
@@ -574,7 +574,7 @@ not implement canvas 2D drawing.
   native-binding dependency, brittle coupling to drawing implementation
   details, or environment-dependent flakiness, respectively).
 
-### 4. Lint/format tooling
+### Axis 4. Lint/format tooling
 
 - **Selected: Biome.** See [Design Overview](#cross-cutting-concerns).
 - **ESLint + Prettier.**
@@ -583,7 +583,7 @@ not implement canvas 2D drawing.
   without a corresponding need for the larger plugin ecosystem or rule
   coverage that justifies it elsewhere.
 
-### 5. Config centralization
+### Axis 5. Config centralization
 
 Where branding text, theme colors, PWA manifest fields, the localStorage
 key prefix, and the home-link target each live as a single source of
@@ -601,7 +601,7 @@ are described in the [Design Overview](#cross-cutting-concerns).
   that also cuts against the functional core's DOM-free rendering
   boundary (axis 1), versus importing a plain constant.
 
-### 6. Persistence/storage module boundary
+### Axis 6. Persistence/storage module boundary
 
 Where `localStorage` read/write (best score, input-mode override) and
 their guard logic — including the required fix that a two-player round's
@@ -618,7 +618,7 @@ a module.
   to regress later, and any storage-failure handling would be applied
   inconsistently across scattered call sites instead of once.
 
-### 7. DOM template authoring/ownership
+### Axis 7. DOM template authoring/ownership
 
 How the markup itself is authored — independent of axis 1's logic
 decomposition, and directly implicated by the visual-stability requirement
