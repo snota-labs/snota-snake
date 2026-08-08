@@ -2559,8 +2559,7 @@ and a thin, deliberately-untested executor (`paint`), per the Design
 Overview.
 
 ```ts
-import { GRID_SIZE } from "./game-logic";
-import { getActiveSnakes } from "./game-logic";
+import { GRID_SIZE, getActiveSnakes } from "./game-logic";
 import type { Cell, GameState } from "./game-logic";
 import {
   PLAYER_PAINT, FOOD_COLOR, FOOD_GLOW,
@@ -2590,6 +2589,10 @@ export function computeDrawCommands(state: GameState): DrawCommand[] {
   return commands;
 }
 
+// Takes one canvasSize, not separate width/height — the board is square
+// today (<canvas width="630" height="630"> in the template, kept
+// verbatim per step 13) and always has been; this isn't a general-purpose
+// rectangular-canvas API, it matches the one shape this app actually has.
 export function paint(ctx: CanvasRenderingContext2D, canvasSize: number, commands: DrawCommand[]): void {
   const cellSize = canvasSize / GRID_SIZE;
   ctx.clearRect(0, 0, canvasSize, canvasSize);
@@ -2886,13 +2889,14 @@ const state = gameLogic.createInitialState();
 let screenState: ScreenState = "start";
 let pausedScreenState: "playing" | "gameOver" = "playing";
 let lastTick = 0;
+let best = storage.getBest();
 
 function refreshHud() {
-  dom.updateHud(domRefs, state, screenState, storage.getBest());
+  dom.updateHud(domRefs, state, screenState, best);
 }
 
 function startGame(twoPlayer: boolean) {
-  gameLogic.startGame(state, twoPlayer, storage.getBest());
+  gameLogic.startGame(state, twoPlayer, best);
   lastTick = 0;
   screenState = "playing";
   dom.setOverlayHidden(domRefs, true);
@@ -2900,7 +2904,7 @@ function startGame(twoPlayer: boolean) {
 }
 
 function startNextRound() {
-  gameLogic.startNextRound(state, storage.getBest());
+  gameLogic.startNextRound(state, best);
   lastTick = 0;
   screenState = "playing";
   dom.setOverlayHidden(domRefs, true);
@@ -2938,7 +2942,7 @@ function handleRoundEnd(winner: PlayerIndex | null) {
 function tick() {
   const events = gameLogic.tick(state);
   if (events.ateFood && !state.twoPlayer) {
-    storage.setBestIfHigher(state.snakes[0].score);
+    best = storage.setBestIfHigher(state.snakes[0].score);
   }
   if (events.roundEnded) {
     handleRoundEnd(events.roundEnded.winner);
@@ -2971,6 +2975,21 @@ refreshHud();
 render.paint(domRefs.context, domRefs.canvas.width, render.computeDrawCommands(state));
 requestAnimationFrame(loop);
 ```
+
+**`best` is cached in a local `let`, read from storage exactly once at
+init** — matching today's monolith, which reads `localStorage` once at
+startup into a module-level `best` variable and never re-reads it except
+on write. Without this, `refreshHud()` — called from `tick()` on every
+single game tick, every 58–116ms during active play — would call
+`storage.getBest()` (a synchronous `localStorage.getItem`) on every one of
+those calls, a real, avoidable behavioral divergence from today's
+performance characteristics that a naive "just call `storage.getBest()`
+wherever the value is needed" translation would introduce. `best`'s only
+writer is `tick()`'s `storage.setBestIfHigher(...)` call, whose return
+value updates the local variable directly — this is exactly the return
+value's purpose per step 10 ("the caller doesn't need a separate
+`getBest()` call immediately after"), now honored literally rather than
+undermined by `refreshHud()` calling `getBest()` right after anyway.
 
 **Why `handleRoundEnd` and `tick` live in `main.ts`, not `game-logic.ts` or
 `dom.ts`.** They're the dispatch glue itself — reacting to `tick`'s
