@@ -57,9 +57,19 @@ be treated as regressions to avoid.
   level and speed are a single shared meter driven by the combined score, so
   both snakes always move at the same speed.
 - A round ends when a snake collides with its own body, with another snake's
-  body, or when two heads collide. In two-player, round wins are tallied
-  across rounds within a match.
-- Match tallies last for the session only; they are not persisted.
+  body, or when two heads collide. Moving into the cell its own tail is
+  vacating is not a collision, except on a step where the snake grows.
+- A round ends for everyone the moment any snake dies; a survivor does not
+  play on alone.
+- If every surviving snake dies on the same step, the round is a draw and no
+  win is awarded.
+- In two-player, round wins are tallied across rounds within a match. The
+  tally lasts for the current match only — starting a new game clears it —
+  and is never persisted.
+- Each round restarts snake positions, scores and level; only the match tally
+  carries across rounds.
+- Players are identified by colour throughout — player one red, player two
+  blue — and round results name the colours.
 - Best score persists across sessions and reflects single-player performance
   only. Two-player play cannot alter it.
 
@@ -67,38 +77,55 @@ be treated as regressions to avoid.
 
 - Arrow keys control player one. WASD controls player two in two-player mode,
   and also controls player one in single-player mode.
-- Per-player on-screen turn buttons (left and right, relative to travel), and
+- Per-player on-screen turn controls (left and right, relative to travel), and
   swipe-to-turn on the board for player one. A swipe registers only past a
   minimum distance, so incidental taps do not turn.
-- Input mode (touch or keyboard) auto-detects a sensible default and can be
-  manually overridden. The override persists across sessions.
-- No input intended as a turn may be silently discarded. Where the number of
-  queued turns must be bounded, the bound rejects new input rather than
-  discarding input already accepted.
+- A turn is relative to the most recently accepted turn, not to the direction
+  currently drawn, so two quick turns the same way produce a U-turn.
+- Turns that would reverse into the snake's own neck, and turns repeating the
+  direction already travelled or already accepted, are not accepted.
+- Once a turn is accepted it must be honoured, and never displaced by later
+  input. The number of accepted-but-unplayed turns may be bounded; at the
+  bound, further input is refused rather than an accepted turn discarded.
+- Turn controls are inert outside active play.
+- Non-playing screens are operable from the keyboard: choosing one or two
+  players, resuming a paused game, and starting the next round.
+- Input mode auto-detects a sensible default and can be manually overridden;
+  the override persists across sessions. Input mode selects between two
+  distinct presentations — on-screen turn controls, or keyboard key hints
+  with the on-screen controls removed.
 
 **Screens and flow:**
 
 - Start screen: choose input mode, choose one or two players, or continue a
-  paused game.
-- Playing screen: HUD showing score or scores, level, and best score.
-- Pause, reachable from playing or game-over via a menu control or Escape;
-  resuming returns to whichever state it was entered from.
+  paused game. The continue action is offered only when a paused game exists.
+- Playing screen HUD: in single-player, score, level and best score. In
+  two-player, the match tally shown to each player from their own
+  perspective, plus the shared level; the best score is not shown.
+- Two-player presents the second player's panel and overlay actions rotated
+  180°, for two people sitting on opposite sides of one device.
+- Where a menu control or Escape is available, the game can be paused and
+  resumed where it left off. Pause need not be reachable in every combination
+  of mode and input presentation.
 - Game-over overlay: round or match result, an action to play again, and an
-  action to return to the menu.
+  action to return to the menu. In single-player the result distinguishes
+  beating the previous best from not.
 
 **Installability:**
 
-- Installable as a PWA, working offline once cached.
+- Installable as a PWA, playable offline once cached.
+- A new deployment applies without prompting the user.
 - Install guidance on platforms that need an explicit nudge — currently iOS
-  only.
+  only — shown only while the app is not installed.
 
 ### Non-Functional requirements
 
 **Maintainability:**
 
 - Values identifying this particular deployment — branding text, theme
-  colors, PWA manifest fields, the storage key prefix, the home-link target,
-  and the path the app is served under — each have a single source of truth.
+  colours, the values identifying the app to the platform's install UI, the
+  storage key prefix, the home-link target, and the path the app is served
+  under — each have a single source of truth.
 - No deployment-specific value is fixed at build time in a way that makes the
   produced artifact work only at one URL path.
 
@@ -106,39 +133,44 @@ be treated as regressions to avoid.
 
 - The repo's correctness does not depend on configuration held in another
   repository.
-- Serving behaviour that affects correctness — cacheability of the service
-  worker and manifest, cacheability of hashed assets, and the navigation
-  fallback the offline behaviour relies on — is verifiable from within the
-  repo.
+- Once installed, the app launches and is playable with no network.
+- A new deployment reaches users promptly rather than being pinned by stale
+  caching, while unchanged large assets are not re-fetched.
+- Any URL under the app's path loads the app.
+- Whatever the serving environment must do to make the three points above
+  true is defined within this repo.
 - A clone of the repo on another machine builds and runs a playable game
   without access to any other repository or to snotalabs infrastructure.
 
 **Visual result:**
 
-- Current placement, spacing, and alignment are the product of manual
-  iteration and are the reference for the reworked version.
-- Acceptance of the visual result is by human judgement against the current
-  state.
+- The reworked version presents the same placement, spacing and alignment as
+  the current one, which is the product of manual iteration and has no other
+  specification.
 - Landscape on phones and tablets has no dedicated layout, and still has none
   afterwards; the resulting cramped presentation is not a defect to be
   resolved here.
+- Browser gestures that would otherwise interfere with play — page scrolling
+  and pull-to-refresh from a swipe on the board — remain suppressed, and
+  controls remain clear of device insets.
 
 **Automated verification:**
 
 - Game rules are covered by automated tests: movement, wrap-around, collision
-  against own body, another snake, and head-on, scoring, level and speed
-  progression, the input-bounding behaviour above, and that two-player play
-  cannot alter the single-player best score.
+  against own body, another snake, and head-on, the legality of following
+  one's own tail, draw handling, scoring, level and speed progression, turn
+  acceptance and bounding, and that two-player play cannot alter the
+  single-player best score.
 - User-facing behaviour is covered by automated tests: transitions between
-  start, playing, pause and game-over; HUD reflecting game state; and player
-  input producing the correct in-game effect.
+  start, playing, pause and game-over; the HUD reflecting game state in each
+  mode; and player input producing the correct in-game effect.
 - Every proposed change is automatically checked before it can land, and the
   check must pass.
 
 **Accessibility:**
 
-- Existing aria-labels, focus-visible styling, and full keyboard operability
-  are preserved.
+- Existing aria-labels and focus-visible styling are preserved.
+- Any control that can take keyboard focus can be operated from the keyboard.
 
 **Browser/device compatibility:**
 
@@ -153,8 +185,10 @@ be treated as regressions to avoid.
 **Security:**
 
 - No user-supplied content is rendered.
-- Dependencies carry no known vulnerabilities affecting the shipped artifact.
-  Advisories affecting only build-time tooling are acceptable if recorded.
+- No code served to the browser, including third-party code emitted into the
+  build output, carries a known vulnerability. Advisories in tooling whose
+  code never reaches the browser are acceptable, each recorded with the
+  reason for accepting it.
 
 ### Constraints on replacing existing code
 
@@ -162,16 +196,17 @@ Whether any given part is rewritten or carried over is decided later; these
 are the constraints that decision must respect. They differ by component.
 
 - **Persisted user data** — the keys `snota-snake-best` and
-  `snota-snake-input-mode`, and the format of their values, must be preserved:
-  live users hold data under them and it cannot be recovered if lost.
+  `snota-snake-input-mode`, and the format of their values, must be
+  preserved: live users hold data under them and it cannot be recovered if
+  lost.
 - **PWA identity** — existing installations must remain the same installed
-  app. Identity derives from the manifest start URL resolved against the
-  served path, so the served path cannot change.
-- **Stylesheet** — no hard constraint, but the current stylesheet is the most
-  precise available record of the intended visual result, and acceptance is
-  by human judgement against that result.
-- **Static assets** (icons) — reusable as they are; no constraint on how they
-  are referenced.
+  app to their users. The platform derives installed identity from the URL
+  the app declares as its start URL, resolved against where the manifest is
+  served; any change altering that resolved URL produces a separate
+  installation and orphans the existing one. This fixes the production URL,
+  which is a different question from the artifact not being hard-wired to one
+  path.
+- **Static assets** (icons) — no constraint on how they are referenced.
 - **Game logic, rendering, input handling, DOM structure** — no constraints;
   these may be replaced wholesale.
 - **Serving configuration** — must remain expressible within this repo.
@@ -189,10 +224,13 @@ are the constraints that decision must respect. They differ by component.
 - No monetization or advertising.
 - No new gameplay features or modes.
 - No observability, monitoring, or engineering for concurrent traffic.
-- No accessibility work beyond preserving what exists today.
+- No accessibility work beyond what is stated above.
 - No formal performance budget, profiling, or optimization work.
 - No support for legacy browsers.
-- The `?players=` URL parameter is read by nothing and is not a requirement.
+- Selecting a game mode from the URL is not a requirement. The `?players=`
+  parameter is not read for that purpose today and is removed.
+- Guaranteeing pause in every mode and input combination is not a
+  requirement.
 
 ## Design Overview
 
