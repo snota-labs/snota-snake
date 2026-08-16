@@ -22,13 +22,14 @@ make, rather than continuing to accrete inside one large file.
 This is a hobby project on a personal site, not a business-critical service
 with real traffic/SLA concerns, so the bar we're aiming for is **solid
 small-project hygiene, not enterprise-grade rigor** — the specifics of what
-that means (module boundaries, what gets tested, what CI checks run) belong
-in Requirements, not here.
+that means — what must be true of the result, and what must pass before a
+change lands — belongs in Requirements; how the code is decomposed to achieve
+it belongs in Design Overview.
 
-One concrete symptom of that same hygiene problem: several
-`snotalabs.com`-specific values — branding text, theme colors, the
-localStorage key prefix, the home-link target — are hardcoded and
-duplicated across multiple files instead of centralized. Cleaning that up
+One concrete symptom of that same hygiene problem: values identifying this
+deployment are scattered rather than each having one home. Branding text is
+repeated across three files, and the theme colour is declared twice with two
+different values that have already drifted apart. Cleaning that up
 is in scope as ordinary hygiene, the same as any other duplicated/scattered
 logic would be. It is explicitly **not** a distinct "make this a reusable
 template for others" goal — no forking/templating features, setup docs, or
@@ -37,19 +38,25 @@ ordinary editing (LLM-assisted or not) regardless of how centralized the
 values are.
 
 The rework should preserve the game as-is in spirit — same core gameplay,
-modes, and UX — but small UX fixes/rough-edge cleanups are welcome
-opportunistically if they fall out of the restructuring; they don't need to
-be treated as regressions to avoid.
+modes, and UX. Small fixes and rough-edge cleanups are welcome where they
+fall out of the restructuring, provided each is recorded in Requirements as
+a deliberate deviation rather than left to be mistaken for a regression.
 
 ## Requirements
+
+Except where a deviation is recorded below as deliberate, the reworked version
+must match current behaviour. Deliberate deviations this round: controls that
+can take keyboard focus become operable from the keyboard, and the `?players=`
+URL parameter is no longer honoured or rewritten.
 
 ### Functional requirements
 
 **Core gameplay:**
 
-- Grid-based Snake on a wrap-around board — leaving one edge re-enters the
-  opposite edge.
+- Grid-based Snake on a 21×21 wrap-around board — leaving one edge re-enters
+  the opposite edge.
 - Two modes: single-player, and local two-player on one device.
+- Each snake starts three cells long from a fixed position and heading.
 - Food occupies an empty cell; eating it grows the snake, adds points, and
   respawns food elsewhere.
 - Score rises in fixed increments per food. Level rises at score thresholds
@@ -58,7 +65,8 @@ be treated as regressions to avoid.
   both snakes always move at the same speed.
 - A round ends when a snake collides with its own body, with another snake's
   body, or when two heads collide. Moving into the cell its own tail is
-  vacating is not a collision, except on a step where the snake grows.
+  vacating is not a collision, except on a step where the snake grows; the
+  same move into an opponent's vacating tail is fatal.
 - A round ends for everyone the moment any snake dies; a survivor does not
   play on alone.
 - If every surviving snake dies on the same step, the round is a draw and no
@@ -66,10 +74,11 @@ be treated as regressions to avoid.
 - In two-player, round wins are tallied across rounds within a match. The
   tally lasts for the current match only — starting a new game clears it —
   and is never persisted.
-- Each round restarts snake positions, scores and level; only the match tally
-  carries across rounds.
-- Players are identified by colour throughout — player one red, player two
-  blue — and round results name the colours.
+- Each round restarts snake positions, scores and level; the match tally and
+  the persisted best score carry across rounds.
+- Players are identified by colour — player one red, player two blue — on the
+  board, in round results, and on each player's own controls. Round results
+  name the colours.
 - Best score persists across sessions and reflects single-player performance
   only. Two-player play cannot alter it.
 
@@ -77,11 +86,13 @@ be treated as regressions to avoid.
 
 - Arrow keys control player one. WASD controls player two in two-player mode,
   and also controls player one in single-player mode.
-- Per-player on-screen turn controls (left and right, relative to travel), and
-  swipe-to-turn on the board for player one. A swipe registers only past a
-  minimum distance, so incidental taps do not turn.
-- A turn is relative to the most recently accepted turn, not to the direction
-  currently drawn, so two quick turns the same way produce a U-turn.
+- Per-player on-screen turn controls, left and right relative to travel, and
+  swipe on the board for player one. A swipe steers player one in the swiped
+  compass direction rather than turning relative to travel, and registers
+  only past a minimum distance so incidental taps do not steer.
+- A turn from the on-screen controls is relative to the most recently
+  accepted turn, not to the direction currently drawn, so two quick turns the
+  same way produce a U-turn.
 - Turns that would reverse into the snake's own neck, and turns repeating the
   direction already travelled or already accepted, are not accepted.
 - Once a turn is accepted it must be honoured, and never displaced by later
@@ -90,33 +101,42 @@ be treated as regressions to avoid.
 - Turn controls are inert outside active play.
 - Non-playing screens are operable from the keyboard: choosing one or two
   players, resuming a paused game, and starting the next round.
-- Input mode auto-detects a sensible default and can be manually overridden;
-  the override persists across sessions. Input mode selects between two
-  distinct presentations — on-screen turn controls, or keyboard key hints
-  with the on-screen controls removed.
+- Input presentation auto-detects a sensible default from the device and can
+  be manually overridden; the override persists across sessions, and without
+  one the detection reacts to the device changing mid-session.
+- Input presentation selects between two distinct layouts, differing in more
+  than the controls: one with on-screen turn controls, and one with keyboard
+  key hints, no on-screen turn controls, and only the first player's panel
+  shown in two-player.
 
 **Screens and flow:**
 
-- Start screen: choose input mode, choose one or two players, or continue a
-  paused game. The continue action is offered only when a paused game exists.
+- Start screen: choose input presentation, choose one or two players, or
+  continue a paused game. The continue action is offered only when a paused
+  game exists.
 - Playing screen HUD: in single-player, score, level and best score. In
-  two-player, the match tally shown to each player from their own
-  perspective, plus the shared level; the best score is not shown.
-- Two-player presents the second player's panel and overlay actions rotated
-  180°, for two people sitting on opposite sides of one device.
+  two-player, the match tally and the shared level, with no best score; in
+  the on-screen-control layout the tally is shown to each player from their
+  own perspective.
+- In the on-screen-control layout, two-player presents the second player's
+  panel rotated 180°, for two people sitting on opposite sides of one device.
+  The second set of game-over actions is likewise rotated, in both layouts.
+- A link back to the wider site is present during play.
 - Where a menu control or Escape is available, the game can be paused and
-  resumed where it left off. Pause need not be reachable in every combination
-  of mode and input presentation.
+  resumed where it left off, including pausing from the game-over screen and
+  returning to it. Pause need not be reachable in every combination of mode
+  and input presentation.
 - Game-over overlay: round or match result, an action to play again, and an
   action to return to the menu. In single-player the result distinguishes
   beating the previous best from not.
 
 **Installability:**
 
-- Installable as a PWA, playable offline once cached.
+- Installable to the device as a standalone app, and playable with no network
+  once its assets are cached.
 - A new deployment applies without prompting the user.
 - Install guidance on platforms that need an explicit nudge — currently iOS
-  only — shown only while the app is not installed.
+  only — shown only while the app is not running as an installed app.
 
 ### Non-Functional requirements
 
@@ -133,12 +153,11 @@ be treated as regressions to avoid.
 
 - The repo's correctness does not depend on configuration held in another
   repository.
-- Once installed, the app launches and is playable with no network.
 - A new deployment reaches users promptly rather than being pinned by stale
   caching, while unchanged large assets are not re-fetched.
 - Any URL under the app's path loads the app.
-- Whatever the serving environment must do to make the three points above
-  true is defined within this repo.
+- Whatever the serving environment must do to make prompt deployment, cache
+  reuse, and any-URL loading true is defined within this repo.
 - A clone of the repo on another machine builds and runs a playable game
   without access to any other repository or to snotalabs infrastructure.
 
@@ -147,20 +166,23 @@ be treated as regressions to avoid.
 - The reworked version presents the same placement, spacing and alignment as
   the current one, which is the product of manual iteration and has no other
   specification.
+- Each snake's head is drawn distinctly from its body, so the direction of
+  travel is readable at a glance.
 - Landscape on phones and tablets has no dedicated layout, and still has none
   afterwards; the resulting cramped presentation is not a defect to be
   resolved here.
 - Browser gestures that would otherwise interfere with play — page scrolling
-  and pull-to-refresh from a swipe on the board — remain suppressed, and
+  and pull-to-refresh from a swipe on the board, and zoom or text selection
+  from rapid tapping of the on-screen controls — remain suppressed, and
   controls remain clear of device insets.
 
 **Automated verification:**
 
 - Game rules are covered by automated tests: movement, wrap-around, collision
   against own body, another snake, and head-on, the legality of following
-  one's own tail, draw handling, scoring, level and speed progression, turn
-  acceptance and bounding, and that two-player play cannot alter the
-  single-player best score.
+  one's own tail and the fatality of following an opponent's, draw handling,
+  scoring, level and speed progression, turn acceptance and bounding, and
+  that two-player play cannot alter the single-player best score.
 - User-facing behaviour is covered by automated tests: transitions between
   start, playing, pause and game-over; the HUD reflecting game state in each
   mode; and player input producing the correct in-game effect.
@@ -169,8 +191,11 @@ be treated as regressions to avoid.
 
 **Accessibility:**
 
-- Existing aria-labels and focus-visible styling are preserved.
+- Every control keeps a meaningful accessible name, and keyboard focus stays
+  visibly indicated.
 - Any control that can take keyboard focus can be operated from the keyboard.
+  This is a deliberate deviation: the on-screen turn controls cannot be
+  operated from the keyboard today.
 
 **Browser/device compatibility:**
 
@@ -199,17 +224,17 @@ are the constraints that decision must respect. They differ by component.
   `snota-snake-input-mode`, and the format of their values, must be
   preserved: live users hold data under them and it cannot be recovered if
   lost.
-- **PWA identity** — existing installations must remain the same installed
-  app to their users. The platform derives installed identity from the URL
-  the app declares as its start URL, resolved against where the manifest is
-  served; any change altering that resolved URL produces a separate
-  installation and orphans the existing one. This fixes the production URL,
-  which is a different question from the artifact not being hard-wired to one
-  path.
+- **Installed-app identity** — existing installations must remain the same
+  installed app to their users. The platform derives installed identity from
+  the identity the app declares, which today defaults to its declared start
+  URL resolved against where that declaration is served, because no explicit
+  identity is declared. Any change altering that resolved identity produces a
+  separate installation and orphans the existing one. This fixes the
+  production URL, which is a different question from the artifact not being
+  hard-wired to one path.
 - **Static assets** (icons) — no constraint on how they are referenced.
 - **Game logic, rendering, input handling, DOM structure** — no constraints;
   these may be replaced wholesale.
-- **Serving configuration** — must remain expressible within this repo.
 
 ### Non-Goals
 
@@ -227,10 +252,8 @@ are the constraints that decision must respect. They differ by component.
 - No accessibility work beyond what is stated above.
 - No formal performance budget, profiling, or optimization work.
 - No support for legacy browsers.
-- Selecting a game mode from the URL is not a requirement. The `?players=`
-  parameter is not read for that purpose today and is removed.
-- Guaranteeing pause in every mode and input combination is not a
-  requirement.
+- Selecting a game mode from the URL is not a requirement, and no URL
+  parameter needs to be honoured or rewritten.
 
 ## Design Overview
 
