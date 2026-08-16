@@ -132,8 +132,10 @@ URL parameter is no longer honoured or rewritten.
 
 **Installability:**
 
-- Installable to the device as a standalone app, and playable with no network
-  once its assets are cached.
+- The game is a Progressive Web App. This is an explicit ask, not an
+  implementation choice inferred from the current build: it is installable to
+  the device as a standalone app, and playable with no network once its
+  assets are cached.
 - A new deployment applies without prompting the user.
 - Install guidance on platforms that need an explicit nudge — currently iOS
   only — shown only while the app is not running as an installed app.
@@ -224,9 +226,9 @@ are the constraints that decision must respect. They differ by component.
   `snota-snake-input-mode`, and the format of their values, must be
   preserved: live users hold data under them and it cannot be recovered if
   lost.
-- **Installed-app identity** — existing installations must remain the same
-  installed app to their users. The platform derives installed identity from
-  the identity the app declares, which today defaults to its declared start
+- **PWA identity** — existing installations must remain the same installed
+  app to their users. The platform derives installed identity from the
+  identity the app declares, which today defaults to its declared start
   URL resolved against where that declaration is served, because no explicit
   identity is declared. Any change altering that resolved identity produces a
   separate installation and orphans the existing one. This fixes the
