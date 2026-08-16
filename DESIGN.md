@@ -45,194 +45,154 @@ be treated as regressions to avoid.
 
 ### Functional requirements
 
-**Core gameplay (preserve current behavior, in spirit):**
+**Core gameplay:**
 
-- Grid-based Snake on a wrap-around board (leaving one edge re-enters the
-  opposite edge).
-- Two modes: single-player, and local two-player (both players on the same
-  device/screen).
-- Food spawns on an empty cell; eating it grows the snake, adds points, and
-  respawns food.
-- Score increases in fixed increments per food; level increases at score
-  thresholds and increases snake speed, down to a minimum step time. In
-  two-player, level/speed is a single shared meter driven by both players'
-  combined score (not per-player) — both snakes always move at the same
-  speed.
-- A round ends when a snake collides with its own body, another snake's
-  body, or the two snakes' heads collide; in two-player, round wins are
-  tallied across rounds within a match.
-- Best score is tracked and persisted across sessions, and reflects
-  single-player performance only. **Fix:** today it's actually the best
-  combined total ever seen across both single- and two-player rounds (a
-  two-player round's summed score can silently overwrite the single-player
-  high score) — two-player round totals must no longer be able to overwrite
-  it.
+- Grid-based Snake on a wrap-around board — leaving one edge re-enters the
+  opposite edge.
+- Two modes: single-player, and local two-player on one device.
+- Food occupies an empty cell; eating it grows the snake, adds points, and
+  respawns food elsewhere.
+- Score rises in fixed increments per food. Level rises at score thresholds
+  and increases snake speed, down to a minimum step time. In two-player,
+  level and speed are a single shared meter driven by the combined score, so
+  both snakes always move at the same speed.
+- A round ends when a snake collides with its own body, with another snake's
+  body, or when two heads collide. In two-player, round wins are tallied
+  across rounds within a match.
+- Match tallies last for the session only; they are not persisted.
+- Best score persists across sessions and reflects single-player performance
+  only. Two-player play cannot alter it.
 
 **Controls:**
 
-- Keyboard: arrow keys always control player one; WASD always controls
-  player two when in two-player mode, and doubles as an alternate control
-  for player one in single-player mode.
-- Touch/pointer: on-screen turn (left/right relative) buttons per player,
-  and swipe-to-turn gestures on the game canvas for player one.
-- An input-mode toggle (touch vs. keyboard) that auto-detects a sensible
-  default and can be manually overridden; the override choice persists
-  across sessions.
-- **No player input intended as a turn command may be silently dropped.**
-  This is a top-priority correctness requirement, not a nice-to-have. Known
-  risk in the current implementation: each player's pending-direction queue
-  is capped at 2 entries and silently discards the oldest queued turn beyond
-  that (`queueDirection`'s `if (queue.length > 2) queue.shift()`) — a third
-  rapid turn from one player can vanish before it's ever applied. (Cross-player
-  interference is not a structural risk today — each player's input queue is
-  independent — but the single-player queue-depth cap is a real, verified gap
-  to close.)
+- Arrow keys control player one. WASD controls player two in two-player mode,
+  and also controls player one in single-player mode.
+- Per-player on-screen turn buttons (left and right, relative to travel), and
+  swipe-to-turn on the board for player one. A swipe registers only past a
+  minimum distance, so incidental taps do not turn.
+- Input mode (touch or keyboard) auto-detects a sensible default and can be
+  manually overridden. The override persists across sessions.
+- No input intended as a turn may be silently discarded. Where the number of
+  queued turns must be bounded, the bound rejects new input rather than
+  discarding input already accepted.
 
 **Screens and flow:**
 
-- Start screen: choose input mode, choose 1-player or 2-player, or continue
-  a paused game.
-- Playing screen: HUD showing score(s), level, and best score.
-- Pause/menu, reachable via a Menu button or Escape, resumable from where it
-  left off.
-- Game-over overlay: shows round/match result and offers "try again"/"next
-  round" and "menu" actions.
+- Start screen: choose input mode, choose one or two players, or continue a
+  paused game.
+- Playing screen: HUD showing score or scores, level, and best score.
+- Pause, reachable from playing or game-over via a menu control or Escape;
+  resuming returns to whichever state it was entered from.
+- Game-over overlay: round or match result, an action to play again, and an
+  action to return to the menu.
 
 **Installability:**
 
-- Installable as a PWA (manifest + service worker), working offline once
-  installed/cached.
-- Install guidance shown to users who could install but haven't, on
-  platforms where that needs an explicit nudge (currently: an iOS-specific
-  "Add to Home Screen" tip; no other platform has this today).
+- Installable as a PWA, working offline once cached.
+- Install guidance on platforms that need an explicit nudge — currently iOS
+  only.
 
 ### Non-Functional requirements
 
-**Maintainability — no scattered magic values:**
+**Maintainability:**
 
-- Branding text, theme colors, PWA manifest fields, the localStorage key
-  prefix, and the home-link target are each defined once, in one
-  clearly-identified place, and referenced from there — not duplicated
-  string literals scattered across multiple files as they are today. This
-  is ordinary hygiene (the same standard any other duplicated logic in the
-  codebase should meet), not a feature built for hypothetical forkers.
+- Values identifying this particular deployment — branding text, theme
+  colors, PWA manifest fields, the storage key prefix, the home-link target,
+  and the path the app is served under — each have a single source of truth.
+- No deployment-specific value is fixed at build time in a way that makes the
+  produced artifact work only at one URL path.
 
-**Visual/layout stability across refactor:**
+**Self-containment:**
 
-- Requirement: a structural refactor of the DOM template (currently the
-  template string in `main.ts`) or `styles.css` must not unintentionally
-  change the rendered layout. A lot of the current polish (button placement,
-  tile alignment, spacing) on mobile/tablet came from real iterative manual
-  tuning, not a first design pass, and shouldn't be lost as an incidental
-  side effect of restructuring. This is not a mandate to freeze the current
-  layout as gospel — intentional improvements are welcome, they just need to
-  be deliberate choices, not accidental fallout.
-- Verification: take reference screenshots *before* any such refactor step
-  and compare after, covering the game's key screens (start, playing 1P,
-  playing 2P, menu, game over) across a reasonable device/orientation
-  spread — at minimum a small phone, a large phone, and a tablet in both
-  portrait and landscape, plus a standard desktop width. This is a manual
-  visual check, not automated pixel-diffing; use judgment on which
-  screen×viewport combinations are actually likely to differ rather than
-  exhaustively re-shooting all of them every time.
-- Landscape on phones/tablets has no dedicated design today — there's no
-  landscape-specific CSS at all, and the cramped, unoptimized look that
-  results is a side effect of never having built a landscape layout, not a
-  purpose-built one. We're choosing to preserve that rotate-your-device
-  nudge rather than build out a real landscape layout as part of this rework, so
-  screenshots should confirm it's still present after refactoring, not
-  silently smoothed over as if it were a bug to fix.
+- The repo's correctness does not depend on configuration held in another
+  repository.
+- Serving behaviour that affects correctness — cacheability of the service
+  worker and manifest, cacheability of hashed assets, and the navigation
+  fallback the offline behaviour relies on — is verifiable from within the
+  repo.
+- A clone of the repo on another machine builds and runs a playable game
+  without access to any other repository or to snotalabs infrastructure.
 
-**Testability & CI:**
+**Visual result:**
 
-- Automated tests cover both the pure game-logic layer (movement,
-  wrap-around, collision detection — self/other-snake/head-on, scoring,
-  leveling/speed, the input-queue-depth-drop fix, and specifically that a
-  two-player round's combined score can no longer overwrite the
-  single-player best score) and user-facing behavior (screen transitions
-  between start/playing/menu/game-over, HUD updates reflecting game state,
-  and player interactions producing the correct in-game effect) — not just
-  the pure logic in isolation. Achieving the latter will likely require
-  decomposing `main.ts` into testable units; that decomposition is a Design
-  Overview decision, not specified here.
-- GitHub Actions runs lint, typecheck, automated tests, and build on every
-  pull request; all must pass, enforced as a required check before merge
-  (branch protection). (No lint tooling is configured in the repo today —
-  choosing it is a Design decision.)
+- Current placement, spacing, and alignment are the product of manual
+  iteration and are the reference for the reworked version.
+- Acceptance of the visual result is by human judgement against the current
+  state.
+- Landscape on phones and tablets has no dedicated layout, and still has none
+  afterwards; the resulting cramped presentation is not a defect to be
+  resolved here.
+
+**Automated verification:**
+
+- Game rules are covered by automated tests: movement, wrap-around, collision
+  against own body, another snake, and head-on, scoring, level and speed
+  progression, the input-bounding behaviour above, and that two-player play
+  cannot alter the single-player best score.
+- User-facing behaviour is covered by automated tests: transitions between
+  start, playing, pause and game-over; HUD reflecting game state; and player
+  input producing the correct in-game effect.
+- Every proposed change is automatically checked before it can land, and the
+  check must pass.
 
 **Accessibility:**
 
-- Preserve, don't regress: existing aria-labels, `:focus-visible` styling,
-  and keyboard operability (native `<button>` elements throughout) must
-  survive the refactor unchanged. This is baseline maintenance of what's
-  already there, not new accessibility investment — no live-region
-  announcements, color-contrast audit, `prefers-reduced-motion` support, or
-  screen-reader testing of live game state are in scope.
+- Existing aria-labels, focus-visible styling, and full keyboard operability
+  are preserved.
 
 **Browser/device compatibility:**
 
-- Target latest evergreen browsers only: current Chrome, Safari (including
-  iOS Safari), Firefox, and Edge, on both desktop and mobile. No support
-  for legacy browser versions. This matches what the code already assumes
-  (Pointer Events, `matchMedia`, service workers) — it formalizes existing
-  practice rather than changing it.
+- Current Chrome, Safari including iOS Safari, Firefox, and Edge, on desktop
+  and mobile.
 
 **Performance:**
 
-- Baseline expectation only: gameplay should feel smooth (no visible
-  stutter/jank) on typical phones and desktops. No formal performance
-  budget, profiling, or optimization work is planned — this is a small
-  canvas-based game, unlikely to have real performance problems at this
-  scale.
+- Gameplay is smooth on typical phones and desktops.
+- Perceived speed and input responsiveness match the current game.
 
 **Security:**
 
-- No known-vulnerable dependencies (e.g. `npm audit` clean, or explicitly
-  accepted exceptions) and no user-supplied content is ever rendered
-  unsanitized. No other security work (CSP, other security headers, etc.)
-  is in scope — low value for a static client-side game with no backend,
-  accounts, or sensitive data beyond a locally-stored best score and input
-  preference. Deployment-layer config (nginx, Docker) isn't addressed by
-  this doc at all — that's a deliberate scope decision made here, not a
-  conclusion drawn from anything stated elsewhere.
+- No user-supplied content is rendered.
+- Dependencies carry no known vulnerabilities affecting the shipped artifact.
+  Advisories affecting only build-time tooling are acceptable if recorded.
+
+### Constraints on replacing existing code
+
+Whether any given part is rewritten or carried over is decided later; these
+are the constraints that decision must respect. They differ by component.
+
+- **Persisted user data** — the keys `snota-snake-best` and
+  `snota-snake-input-mode`, and the format of their values, must be preserved:
+  live users hold data under them and it cannot be recovered if lost.
+- **PWA identity** — existing installations must remain the same installed
+  app. Identity derives from the manifest start URL resolved against the
+  served path, so the served path cannot change.
+- **Stylesheet** — no hard constraint, but the current stylesheet is the most
+  precise available record of the intended visual result, and acceptance is
+  by human judgement against that result.
+- **Static assets** (icons) — reusable as they are; no constraint on how they
+  are referenced.
+- **Game logic, rendering, input handling, DOM structure** — no constraints;
+  these may be replaced wholesale.
+- **Serving configuration** — must remain expressible within this repo.
 
 ### Non-Goals
 
-**Already decided elsewhere in this doc** (consolidated here as a single
-reference point, not new decisions):
-
-- No SLA/real-traffic concerns — this is a hobby project on a personal
-  site, not a business-critical service (Motivation).
-- No "reusable template for others" work: no fork-setup docs, no LICENSE
-  file, no templating features (Motivation).
-- No accessibility investment beyond preserving what already exists today:
-  no live-region announcements, color-contrast audit,
-  `prefers-reduced-motion` support, or screen-reader testing of live game
-  state (Non-Functional: Accessibility).
-- No formal performance budget, profiling, or optimization work
-  (Non-Functional: Performance).
-- No CSP or other security headers, and no changes to deployment-layer
-  config (nginx, Docker) — this doc doesn't address that layer at all
-  (Non-Functional: Security).
-- No support for legacy browsers — evergreen only (Non-Functional:
-  Browser/device compatibility).
-
-**New exclusions:**
-
-- No formal observability/monitoring (error tracking, uptime checks,
-  logging pipelines) and no engineering for concurrent traffic/scale —
-  consistent with the hobby-project bar, but not something Motivation
-  actually spelled out itself.
-- No online/networked multiplayer — two-player mode stays local,
-  same-device only, as it is today.
-- No user accounts, cloud save, or online leaderboards — best score stays
-  a single locally-stored (per-device) value.
-- No analytics or telemetry collection.
-- No internationalization/localization — UI text stays English-only.
-- No monetization or ads.
-- No new gameplay features or modes beyond what exists today (e.g. no
-  power-ups, obstacles, or difficulty settings) — consistent with
-  Motivation's "preserve the game as-is in spirit."
+- Not a reusable template for others: no fork or setup documentation, no
+  LICENSE file, no templating or theming features. The clone-and-run
+  requirement above concerns absence of hidden coupling, not support for
+  reuse by others.
+- No online or networked multiplayer; two-player stays local to one device.
+- No accounts, cloud save, or online leaderboards.
+- No analytics or telemetry.
+- No internationalization; UI text stays English-only.
+- No monetization or advertising.
+- No new gameplay features or modes.
+- No observability, monitoring, or engineering for concurrent traffic.
+- No accessibility work beyond preserving what exists today.
+- No formal performance budget, profiling, or optimization work.
+- No support for legacy browsers.
+- The `?players=` URL parameter is read by nothing and is not a requirement.
 
 ## Design Overview
 
