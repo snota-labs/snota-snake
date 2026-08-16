@@ -364,9 +364,8 @@ function tick() {
 
   if (ateFood) {
     level = currentLevel();
-    const total = totalScore();
-    if (total > best) {
-      best = total;
+    if (!twoPlayer && snakes[0].score > best) {
+      best = snakes[0].score;
       localStorage.setItem("snota-snake-best", String(best));
     }
     food = placeFood();
@@ -440,8 +439,12 @@ function queueDirection(player: PlayerIndex, candidate: Direction) {
   const queue = directionQueues[player];
   const lastDirection = queue[queue.length - 1] ?? snake.direction;
   if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  // Reject once full rather than evicting the oldest queued turn: a turn the
+  // player already committed to must never be silently dropped. 4 covers the
+  // 2-3 deliberate turns a human can land inside one tick (58-116ms) with
+  // headroom, while capping stale queued input at 4 ticks (<0.5s at top speed).
+  if (queue.length >= 4) return;
   queue.push(candidate);
-  if (queue.length > 2) queue.shift();
 }
 
 function turn(player: PlayerIndex, side: TurnSide) {
