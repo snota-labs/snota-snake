@@ -21,13 +21,33 @@ given.
 - Work happens on branch `production-grade-rework`, merged back when we're
   happy with the result.
 
+## What belongs in each section
+
+Each section has a distinct job. Keep content in the section that owns it:
+
+- **Motivation** — why we're doing this at all.
+- **Requirements** — what must be true. No pros and cons, no design decisions,
+  no named tools, no verification methods. Where an existing choice exists,
+  write the underlying requirement that motivated it rather than the choice
+  itself; record hard constraints and what makes them constraints.
+- **Alternatives Considered** — the options, with Pros, Cons, and Why chosen /
+  Why discarded.
+- **Design Overview** — the chosen design and its rationale.
+- **Implementation Plan** — the steps to get there. No code.
+
+A constraint's justification is Requirements content ("the `localStorage` keys
+must keep their names, because live users have data under them"). A choice's
+rationale is Alternatives Considered content ("we keep TypeScript because it
+makes a large refactor safe"). The first states what's true regardless of how
+we build it; the second compares options.
+
 ## Phase loop
 
 Each `DESIGN.md` section is a phase. For each:
 
 1. **Investigate first** — read the code, run things, research. No questions
    before investigating.
-2. **Quiz you with open questions, one at a time**, until we're 100% aligned.
+2. **Quiz you with open questions, one at a time**, until we're aligned.
    Every question comes with my recommendation, in case you don't have a view.
    These are for genuinely open questions — things only you can answer — not
    for everything.
