@@ -46,8 +46,11 @@ a deliberate deviation rather than left to be mistaken for a regression.
 
 Except where a deviation is recorded below as deliberate, the reworked version
 must match current behaviour. Deliberate deviations this round: controls that
-can take keyboard focus become operable from the keyboard, and the `?players=`
-URL parameter is no longer honoured or rewritten.
+can take keyboard focus become operable from the keyboard; the `?players=`
+URL parameter is no longer stripped from the address bar (nothing reads it to
+select a mode today, so only the stripping is real behaviour); and the two
+declared theme colours, which have drifted apart, collapse to one value —
+changing whichever of the two loses.
 
 ### Functional requirements
 
@@ -58,7 +61,8 @@ URL parameter is no longer honoured or rewritten.
 - Two modes: single-player, and local two-player on one device.
 - Each snake starts three cells long from a fixed position and heading.
 - Food occupies an empty cell; eating it grows the snake, adds points, and
-  respawns food elsewhere.
+  respawns food elsewhere. In two-player there is a single item of food that
+  both snakes compete for.
 - Score rises in fixed increments per food. Level rises at score thresholds
   and increases snake speed, down to a minimum step time. In two-player,
   level and speed are a single shared meter driven by the combined score, so
@@ -77,8 +81,10 @@ URL parameter is no longer honoured or rewritten.
 - Each round restarts snake positions, scores and level; the match tally and
   the persisted best score carry across rounds.
 - Players are identified by colour — player one red, player two blue — on the
-  board, in round results, and on each player's own controls. Round results
-  name the colours.
+  board and in round results, which name the colours. In the
+  on-screen-control layout each player's whole panel carries their colour; in
+  the keyboard layout the panels are neutral and only the key hints are
+  coloured.
 - Best score persists across sessions and reflects single-player performance
   only. Two-player play cannot alter it.
 
@@ -86,10 +92,11 @@ URL parameter is no longer honoured or rewritten.
 
 - Arrow keys control player one. WASD controls player two in two-player mode,
   and also controls player one in single-player mode.
-- Per-player on-screen turn controls, left and right relative to travel, and
-  swipe on the board for player one. A swipe steers player one in the swiped
-  compass direction rather than turning relative to travel, and registers
-  only past a minimum distance so incidental taps do not steer.
+- Per-player on-screen turn controls, which turn left or right relative to a
+  heading rather than steering to a fixed compass direction, and swipe on the
+  board for player one. A swipe steers player one in the swiped compass
+  direction, and registers only past a minimum distance so incidental taps do
+  not steer.
 - A turn from the on-screen controls is relative to the most recently
   accepted turn, not to the direction currently drawn, so two quick turns the
   same way produce a U-turn.
@@ -121,7 +128,8 @@ URL parameter is no longer honoured or rewritten.
 - In the on-screen-control layout, two-player presents the second player's
   panel rotated 180°, for two people sitting on opposite sides of one device.
   The second set of game-over actions is likewise rotated, in both layouts.
-- A link back to the wider site is present during play.
+- A link back to the wider site is present during play, except in
+  two-player in the on-screen-control layout.
 - Where a menu control or Escape is available, the game can be paused and
   resumed where it left off, including pausing from the game-over screen and
   returning to it. Pause need not be reachable in every combination of mode
@@ -138,7 +146,8 @@ URL parameter is no longer honoured or rewritten.
   assets are cached.
 - A new deployment applies without prompting the user.
 - Install guidance on platforms that need an explicit nudge — currently iOS
-  only — shown only while the app is not running as an installed app.
+  only — shown on the start and pause screens, and only while the app is not
+  running as an installed app.
 
 ### Non-Functional requirements
 
@@ -254,8 +263,7 @@ are the constraints that decision must respect. They differ by component.
 - No accessibility work beyond what is stated above.
 - No formal performance budget, profiling, or optimization work.
 - No support for legacy browsers.
-- Selecting a game mode from the URL is not a requirement, and no URL
-  parameter needs to be honoured or rewritten.
+- Selecting a game mode from the URL is not a requirement.
 
 ## Design Overview
 
