@@ -9,9 +9,10 @@ Snota Snake is a small browser Snake game (single-player and local two-player)
 deployed at `https://snotalabs.com/snake/` as an installable PWA. It was built
 quickly, exploratory/"vibe-coded" style: game state, input handling,
 rendering, DOM templating, and HUD updates all live together in one ~600 line
-`src/main.ts`, with no tests, no lint/format tooling, and no CI. (PWA
-plumbing itself — manifest, service worker — is already handled separately
-via `vite-plugin-pwa` in `vite.config.ts`.)
+`src/main.ts`, with no tests, no lint/format tooling, and no CI. (The PWA
+plumbing itself — generating the manifest and service worker — is already
+handled by `vite-plugin-pwa` in `vite.config.ts`; the values fed into that
+plugin are still subject to the same scattering problem as everything else.)
 
 There is no specific incident, bug, or upcoming feature forcing this work.
 The motivation is general code quality: bring the project up to a standard
@@ -160,9 +161,9 @@ changing whichever of the two loses.
 **Maintainability:**
 
 - Values identifying this particular deployment — branding text, theme
-  colours, the values identifying the app to the platform's install UI, the
-  storage key prefix, the home-link target, and the path the app is served
-  under — each have a single source of truth.
+  colours, player-identity colours, the values identifying the app to the
+  platform's install UI, the storage key prefix, the home-link target, and
+  the path the app is served under — each have a single source of truth.
 - No deployment-specific value is fixed at build time in a way that makes the
   produced artifact work only at one URL path.
 
