@@ -81,10 +81,10 @@ changing whichever of the two loses.
 - Each round restarts snake positions, scores and level; the match tally and
   the persisted best score carry across rounds.
 - Players are identified by colour — player one red, player two blue — on the
-  board and in round results, which name the colours. In the
-  on-screen-control layout each player's whole panel carries their colour; in
-  the keyboard layout the panels are neutral and only the key hints are
-  coloured.
+  board, in round results which name the colours, on the game-over actions,
+  and on the mode-choice buttons on the start screen. In the on-screen-control
+  layout each player's HUD panel also carries their colour; in the keyboard
+  layout the panels are neutral and the key hints are coloured instead.
 - Best score persists across sessions and reflects single-player performance
   only. Two-player play cannot alter it.
 
@@ -121,19 +121,25 @@ changing whichever of the two loses.
 - Start screen: choose input presentation, choose one or two players, or
   continue a paused game. The continue action is offered only when a paused
   game exists.
-- Playing screen HUD: in single-player, score, level and best score. In
-  two-player, the match tally and the shared level, with no best score; in
-  the on-screen-control layout the tally is shown to each player from their
-  own perspective.
+- Playing screen HUD: in single-player, score, level and best score, labelled
+  as such. In two-player, the match tally labelled "Score" and the shared
+  level, with no best score; in the on-screen-control layout the tally is
+  shown to each player from their own perspective.
 - In the on-screen-control layout, two-player presents the second player's
   panel rotated 180°, for two people sitting on opposite sides of one device.
   The second set of game-over actions is likewise rotated, in both layouts.
 - A link back to the wider site is present during play, except in
   two-player in the on-screen-control layout.
-- Where a menu control or Escape is available, the game can be paused and
-  resumed where it left off, including pausing from the game-over screen and
-  returning to it. Pause need not be reachable in every combination of mode
-  and input presentation.
+- A menu control to pause is present during play except in two-player in the
+  on-screen-control layout — the one combination with no hardware Escape key
+  either, so an in-progress two-player round on a phone cannot be paused.
+  Where available, pausing and resuming returns to exactly where play left
+  off; pausing is also available from game-over, returning to the game-over
+  result.
+- Pausing and starting a game share one screen: from pause, every start-screen
+  action remains available, including switching input presentation and
+  starting a fresh game, which discards the paused round and, in two-player,
+  the match tally.
 - Game-over overlay: round or match result, an action to play again, and an
   action to return to the menu. In single-player the result distinguishes
   beating the previous best from not.
@@ -146,8 +152,8 @@ changing whichever of the two loses.
   assets are cached.
 - A new deployment applies without prompting the user.
 - Install guidance on platforms that need an explicit nudge — currently iOS
-  only — shown on the start and pause screens, and only while the app is not
-  running as an installed app.
+  only — shown on the shared start/pause screen, and only while the app is
+  not running as an installed app.
 
 ### Non-Functional requirements
 
