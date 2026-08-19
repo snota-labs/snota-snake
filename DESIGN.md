@@ -323,10 +323,10 @@ flowchart LR
 overwrite) are pure-logic bugs, so they land as core/storage unit tests
 with no mocking; the third (the resume-step bug) is confined to `main.ts`'s
 own small, isolated loop-scheduling code rather than buried in a
-600-line file, which is what makes it findable and testable in the first
-place; module boundaries map directly onto the Testability requirement's
-two buckets (pure logic, user-facing behavior); low conceptual overhead
-for a ~600-line game.
+600-line file, which is what makes it findable in the first place; module
+boundaries map directly onto the Testability requirement's two buckets
+(pure logic, user-facing behavior); low conceptual overhead for a
+~600-line game.
 **Cons:** today's `tick()` mutates snake/state objects in place
 (`body.unshift`/`body.pop`); making it a true `state -> state` function
 means reworking that update logic, not just relocating side effects — a
