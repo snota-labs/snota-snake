@@ -49,9 +49,10 @@ Except where a deviation is recorded below as deliberate, the reworked version
 must match current behaviour. Deliberate deviations this round: controls that
 can take keyboard focus become operable from the keyboard; the `?players=`
 URL parameter is no longer stripped from the address bar (nothing reads it to
-select a mode today, so only the stripping is real behaviour); and the two
+select a mode today, so only the stripping is real behaviour); the two
 declared theme colours, which have drifted apart, collapse to one value —
-changing whichever of the two loses.
+changing whichever of the two loses; and resuming a paused game no longer
+advances the game by one step before play continues.
 
 ### Functional requirements
 
@@ -129,14 +130,15 @@ changing whichever of the two loses.
 - In the on-screen-control layout, two-player presents the second player's
   panel rotated 180°, for two people sitting on opposite sides of one device.
   The second set of game-over actions is likewise rotated, in both layouts.
-- A link back to the wider site is present during play, except in
-  two-player in the on-screen-control layout.
+- A link back to the wider site is present while a round is in progress or
+  just ended, except in two-player in the on-screen-control layout.
 - A menu control to pause is present during play except in two-player in the
   on-screen-control layout — the one combination with no hardware Escape key
   either, so an in-progress two-player round on a phone cannot be paused.
   Where available, pausing and resuming returns to exactly where play left
-  off; pausing is also available from game-over, returning to the game-over
-  result.
+  off, resuming play frozen at the paused instant rather than immediately
+  advancing a step; pausing is also available from game-over, returning to
+  the game-over result.
 - Pausing and starting a game share one screen: from pause, every start-screen
   action remains available, including switching input presentation and
   starting a fresh game, which discards the paused round and, in two-player,
@@ -317,11 +319,14 @@ flowchart LR
     config -.->|manifest fields| vite[vite.config.ts]
 ```
 
-**Pros:** the two required bug fixes (input-queue drop, best-score
-overwrite) are both pure-logic bugs, so they land as core/storage unit
-tests with no mocking; module boundaries map directly onto the
-Testability requirement's two buckets (pure logic, user-facing behavior);
-low conceptual overhead for a ~600-line game.
+**Pros:** two of the three required bug fixes (input-queue drop, best-score
+overwrite) are pure-logic bugs, so they land as core/storage unit tests
+with no mocking; the third (the resume-step bug) is confined to `main.ts`'s
+own small, isolated loop-scheduling code rather than buried in a
+600-line file, which is what makes it findable and testable in the first
+place; module boundaries map directly onto the Testability requirement's
+two buckets (pure logic, user-facing behavior); low conceptual overhead
+for a ~600-line game.
 **Cons:** today's `tick()` mutates snake/state objects in place
 (`body.unshift`/`body.pop`); making it a true `state -> state` function
 means reworking that update logic, not just relocating side effects — a
@@ -417,7 +422,7 @@ overlaps with required manual screenshots) — see
 
 | What | How | Tool |
 |---|---|---|
-| Game rules (movement, collision, scoring, leveling, the two required bug fixes) | Unit tests on `game-logic.ts` | Vitest |
+| Game rules (movement, collision, scoring, leveling, the input-queue-drop and best-score-overwrite bug fixes) | Unit tests on `game-logic.ts` | Vitest |
 | "What would be drawn" (canvas-driven in-game effect) | Unit tests on `render.ts`'s `computeDrawCommands` | Vitest |
 | Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
 | Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against `dom.ts`/`input.ts` | Vitest + jsdom |
@@ -487,7 +492,7 @@ How `main.ts` splits into units, and what pattern governs the split.
   orchestrator) — separates concerns by file without formally enforcing
   that any one of them is pure.
   *Why discarded:* lower ceremony, but doesn't enforce the purity
-  boundary that makes the two required bug fixes permanently,
+  boundary that makes two of the three required bug fixes permanently,
   structurally unit-testable — looser boundaries can regress back into a
   mixed file over time, the exact problem this rework exists to fix.
 - **MVU/reducer + event bus** (single `dispatch(event)` → reducer → new
