@@ -452,8 +452,9 @@ CSS custom properties as the single mechanism — see
 
 **Persistence boundary.** A small typed `storage.ts` API (e.g. `getBest()`,
 `setBestIfHigher(score, opts)`) replaces inline `localStorage` calls. This
-makes the required best-score-overwrite guard a single, directly
-unit-tested function, and gives `localStorage` access-failure handling
+makes the already-fixed best-score-overwrite guard a single, directly
+unit-tested function instead of an ad hoc patch, and gives `localStorage`
+access-failure handling
 (Safari private browsing, quota errors — unhandled today) one home instead
 of none. Rejected: inline calls scattered across modules — see
 [§6](#axis-6-persistencestorage-module-boundary).
@@ -613,9 +614,9 @@ are described in the [Design Overview](#cross-cutting-concerns).
 ### Axis 6. Persistence/storage module boundary
 
 Where `localStorage` read/write (best score, input-mode override) and
-their guard logic — including the required fix that a two-player round's
-combined score must never overwrite the single-player best score — live as
-a module.
+their guard logic — including the already-fixed guard that a two-player
+round's combined score must never overwrite the single-player best score —
+live as a module.
 
 - **Chosen: a dedicated `storage.ts` module.** See [Design
   Overview](#cross-cutting-concerns).
