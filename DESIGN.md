@@ -319,14 +319,15 @@ flowchart LR
     config -.->|manifest fields| vite[vite.config.ts]
 ```
 
-**Pros:** two of the three required bug fixes (input-queue drop, best-score
-overwrite) are pure-logic bugs, so they land as core/storage unit tests
-with no mocking; the third (the resume-step bug) is confined to `main.ts`'s
-own small, isolated loop-scheduling code rather than buried in a
-600-line file, which is what makes it findable in the first place; module
-boundaries map directly onto the Testability requirement's two buckets
-(pure logic, user-facing behavior); low conceptual overhead for a
-~600-line game.
+**Pros:** the resume-step bug — the one fix still required — is confined
+to `main.ts`'s own small, isolated loop-scheduling code rather than
+buried in a 600-line file, which is what makes it findable in the first
+place; the input-queue-drop and best-score-overwrite bugs, already fixed
+ad hoc in the current code, are pure-logic bugs whose fixes land as
+core/storage unit tests with no mocking, making them structurally
+regression-proof rather than one-off patches; module boundaries map
+directly onto the Testability requirement's two buckets (pure logic,
+user-facing behavior); low conceptual overhead for a ~600-line game.
 **Cons:** today's `tick()` mutates snake/state objects in place
 (`body.unshift`/`body.pop`); making it a true `state -> state` function
 means reworking that update logic, not just relocating side effects — a
@@ -492,9 +493,10 @@ How `main.ts` splits into units, and what pattern governs the split.
   orchestrator) — separates concerns by file without formally enforcing
   that any one of them is pure.
   *Why discarded:* lower ceremony, but doesn't enforce the purity
-  boundary that makes two of the three required bug fixes permanently,
-  structurally unit-testable — looser boundaries can regress back into a
-  mixed file over time, the exact problem this rework exists to fix.
+  boundary that keeps the already-fixed input-queue-drop and
+  best-score-overwrite bugs permanently, structurally unit-testable —
+  looser boundaries can regress back into a mixed file over time, the
+  exact problem this rework exists to fix.
 - **MVU/reducer + event bus** (single `dispatch(event)` → reducer → new
   state → subscribers re-render).
   *Why discarded:* the event-type/subscription machinery is
