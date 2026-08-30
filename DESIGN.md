@@ -617,9 +617,11 @@ are described in the [Design Overview](#cross-cutting-concerns).
 
 The Maintainability requirement's list of values needing a single source
 of truth also names "the path the app is served under." That value is
-addressed separately, in [Axis 8](#axis-8-base-path-determination), because
-its chosen answer removes the value from `config.ts`'s scope entirely
-rather than adding it there — see that axis for why.
+addressed separately, in [Axis 8](#axis-8-base-path-determination):
+depending which option is chosen there, it either remains a value this
+axis's config module would own (a hardcoded or env-sourced base path), or
+is removed from the build entirely, in which case there is nothing left
+to centralize.
 
 - **Chosen: a single `config.ts` module.** See [Design
   Overview](#cross-cutting-concerns).
@@ -691,9 +693,13 @@ requirement now forbids ("No deployment-specific value is fixed at build
 time in a way that makes the produced artifact work only at one URL
 path") and what the Self-containment requirement's clone-and-run test
 would catch: building and running this repo's own Docker image with
-nothing else in front of it (no Caddy, no prefix-stripping) serves an
-`index.html` whose asset URLs 404, because nothing strips the `/snake/`
-it's hardcoded to expect.
+nothing else in front of it (no Caddy, no prefix-stripping), a request
+for `/assets/main.js` doesn't match `nginx.conf`'s `/assets/` location
+(the built HTML asks for `/snake/assets/main.js`), so nginx's catch-all
+falls through to serving `index.html` itself — HTTP 200 with the wrong
+content type, which the browser refuses to execute as a script/stylesheet
+— rather than a clean 404, but the practical result is the same broken,
+blank app.
 
 - **Keep a hardcoded build-time literal** (today's `base: "/snake/"`).
   **Pros:** simplest possible code; matches production exactly with zero
@@ -725,16 +731,22 @@ it's hardcoded to expect.
   without needing Caddy's prefix-stripping to line up with anything;
   removes the value from the build entirely rather than centralizing it,
   which is a stronger answer to "single source of truth" than having one
-  correct source, since there's then nothing that could drift.
-  **Cons:** the PWA plugin's generated manifest link, service-worker
-  registration, and icon references must also resolve relatively for
-  this to hold everywhere, not just the JS/CSS bundle Vite's `base`
-  directly controls — a detail to get right, not just a config flag; the
-  Self-containment requirement that "any URL under the app's path loads
-  the app" still depends on the *server* doing SPA-fallback routing
-  correctly for whatever depth of path it's mounted at (axis 10 and the
-  existing `nginx.conf`/Caddy split), which this option doesn't by
-  itself guarantee.
+  correct source, since there's then nothing that could drift; verified
+  against the plugin version pinned in this repo (`vite-plugin-pwa`
+  1.3.x) that `base: "./"` alone, with no further change, produces a
+  relative manifest link, a relative service-worker registration URL,
+  and relative icon references — this isn't a detail still to work out.
+  **Cons:** `nginx.conf`'s catch-all fallback (`try_files ... /index.html`)
+  is an internal rewrite — the browser's address bar keeps whatever path
+  was requested — so a request for a path *nested* under the app's root
+  (e.g. `/snake/foo`) would get back an `index.html` whose relative asset
+  references then resolve against that deeper address-bar path instead of
+  the app's root, breaking asset loading. The current app has no such
+  nested URLs in real use, but the Self-containment requirement's "any
+  URL under the app's path loads the app" doesn't carve out nested paths,
+  so this is a real interaction between this option and the existing
+  server fallback to verify or account for, not one this option resolves
+  by itself.
 - **Runtime path detection** (app reads its own mount path at runtime,
   e.g. from `document.baseURI` or a `<base>` tag, to construct resource
   URLs itself instead of relying on build-time-resolved relative URLs).
@@ -750,10 +762,12 @@ it's hardcoded to expect.
 Whether and how to keep the app's installed identity stable, given the
 PWA identity constraint: the platform derives an installed app's identity
 from its manifest's `start_url` resolved against wherever the manifest
-was served from (there is no explicit `id` field declared today), and
-changing that resolved identity orphans existing installations. Today's
-manifest declares `start_url: "."` and `scope: "."` — both relative to
-`base` — so the resolved identity today is `https://snotalabs.com/snake/`.
+itself was served from (there is no explicit `id` field declared today),
+and changing that resolved identity orphans existing installations.
+Today's manifest declares `start_url: "."` and `scope: "."`, and
+`vite-plugin-pwa` colocates `manifest.webmanifest` with `index.html` at
+the base path, so the resolved identity today is
+`https://snotalabs.com/snake/`.
 This is a live constraint regardless of axis 8's outcome, because the
 constraint separately fixes the production URL itself as a given, not
 something this rework decides.
@@ -762,10 +776,10 @@ something this rework decides.
   mechanism, unchanged).
   **Pros:** zero change from today's code; standards-compliant (the Web
   App Manifest spec's own fallback for identity when no `id` is
-  declared); since axis 8's relative-build option doesn't change what
-  path production actually serves from, the resolved identity stays
-  byte-identical to today's, satisfying the constraint without any new
-  mechanism.
+  declared); regardless of axis 8's outcome, none of its options change
+  what path production actually serves the manifest from, so the
+  resolved identity stays byte-identical to today's, satisfying the
+  constraint without any new mechanism.
   **Cons:** the identity stays implicit — a future change to `scope`,
   `start_url`, or where the manifest is served, made without realizing
   the identity implication, could silently orphan installs, and nothing
@@ -803,6 +817,17 @@ files, and long-lived `immutable` caching on hashed `/assets/` and
 `/icons/` files, but the catch-all `location /` block that ultimately
 serves `index.html` sets no explicit header at all, leaving its caching
 behavior to nginx's and browsers' defaults.
+
+For a visitor with an already-installed/cached service worker, `vite.config.ts`'s
+`registerType: "autoUpdate"` and `navigateFallback: "index.html"` mean the
+generated service worker precaches and serves `index.html` from its own
+cache and updates it in the background on the next visit — that flow, not
+HTTP cache-control, is the primary mechanism behind the Installability
+requirement that "a new deployment applies without prompting the user,"
+and it's already in place, unchanged by this axis. What HTTP
+cache-control on `index.html` governs is the first load before any
+service worker is active (or if it's ever unavailable) — a narrower,
+complementary case, which is what the options below actually compare.
 
 - **Add an explicit `no-cache`/`must-revalidate` header on `index.html`**,
   matching the pattern already used for the manifest and service worker.
@@ -844,12 +869,17 @@ browser are acceptable, each recorded with the reason for accepting it"
   **Pros:** built into the existing package manager, no new account or
   service; naturally produces a pass/fail result that fits the
   Automated-verification requirement's "every proposed change is
-  automatically checked... must pass"; can be scoped to production
-  dependencies only, which is what "code served to the browser" actually
-  means, keeping the accept-with-reason carve-out narrow and meaningful.
-  **Cons:** `npm audit`'s severity classification doesn't itself
-  distinguish "reaches the browser" from "build-only tooling" — that
-  split has to be applied by hand when recording an accepted exception.
+  automatically checked... must pass."
+  **Cons:** `npm audit --omit=dev` can't do the "code served to the
+  browser" narrowing the Security requirement's carve-out invites —
+  `package.json` has no `dependencies` entry at all, every package
+  including `vite-plugin-pwa` is a devDependency, and `vite-plugin-pwa`'s
+  own transitive dependencies generate the service-worker/workbox runtime
+  that ships to and runs in the browser. So the full dependency tree has
+  to be audited, and the Security requirement's own accept-with-reason
+  carve-out — recording, per advisory, whether that package's code
+  reaches the browser — has to be applied by hand rather than mechanically
+  via a prod/dev split.
 - **GitHub Dependabot alerts** (passive advisory notifications on the
   repo, no CI gate).
   **Pros:** zero setup beyond enabling a repo setting; catches the same
