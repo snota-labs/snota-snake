@@ -738,12 +738,16 @@ blank app.
   and relative icon references — this isn't a detail still to work out.
   **Cons:** `nginx.conf`'s catch-all fallback (`try_files ... /index.html`)
   is an internal rewrite — the browser's address bar keeps whatever path
-  was requested — so a request for a path *nested* under the app's root
-  (e.g. `/snake/foo`) would get back an `index.html` whose relative asset
+  was requested — so a request for a path with a trailing slash or more
+  than one segment nested under the app's root (e.g. `/snake/foo/`, or
+  `/snake/foo/bar`) would get back an `index.html` whose relative asset
   references then resolve against that deeper address-bar path instead of
-  the app's root, breaking asset loading. The current app has no such
-  nested URLs in real use, but the Self-containment requirement's "any
-  URL under the app's path loads the app" doesn't carve out nested paths,
+  the app's root, breaking asset loading (a request for `/snake/foo`,
+  with no trailing slash and only one segment, happens to still resolve
+  correctly, since relative-URL resolution drops everything after the
+  last `/` in the base). The current app has no such nested URLs in real
+  use, but the Self-containment requirement's "any URL under the app's
+  path loads the app" doesn't carve out nested paths,
   so this is a real interaction between this option and the existing
   server fallback to verify or account for, not one this option resolves
   by itself.
