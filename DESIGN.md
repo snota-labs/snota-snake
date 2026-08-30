@@ -330,7 +330,7 @@ flowchart LR
     config[config.ts] -.->|colors| render
     config -.->|branding text| dom
     config -.->|key prefix| storage
-    config -.->|manifest fields| vite[vite.config.ts]
+    config -.->|name, colors, icons| vite[vite.config.ts]
 ```
 
 **Pros:** the resume-step bug — the one fix still required — is confined
@@ -357,7 +357,7 @@ class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchite
 | `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
 | `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
 | `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
-| `config.ts` | Branding text, theme + gameplay colors, PWA manifest fields, storage key prefix, home-link target | Any logic |
+| `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/colors/icons, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
 | `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
 
 ### State & render flow
