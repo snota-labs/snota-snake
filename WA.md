@@ -61,6 +61,17 @@ Each `DESIGN.md` section is a phase. For each:
 
 Work is committed at every step.
 
+## Review focus
+
+Reviews — mine and subagents' — spend effort finding problems, not praising
+what already works. No token budget for "this part is well done" commentary;
+report genuine issues only, and it's on you to surface them rather than let
+one slide to avoid friction or because a prior round already found enough.
+Equally, don't let fixing a found issue turn into scope creep: no adding code
+into the design doc, no verification methods or features beyond what closes
+the specific gap. Findings and fixes both stay scoped to real problems, not
+padding in either direction.
+
 ## Review mechanism
 
 Per-phase human review via a GitHub PR on `DESIGN.md` — renders and scrolls
