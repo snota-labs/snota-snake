@@ -578,18 +578,18 @@ not implement canvas 2D drawing.
   snake-body/score/collision state after an action, treating canvas
   drawing as an unverified pure function of that state).
   *Why discarded:* doesn't literally verify canvas output — the
-  Testability requirement explicitly asks for coverage of "player
-  interactions producing the correct in-game effect... not just the pure
-  logic in isolation"; a bug purely inside draw-derivation (not state)
-  could slip through untested.
+  Automated verification requirement explicitly asks for coverage of
+  "player input producing the correct in-game effect," alongside the
+  screen transitions and HUD updates it also names; a bug purely inside
+  draw-derivation (not state) could slip through untested.
 - **(b) Canvas-testability via Playwright smoke tests** (a handful of
   real-browser e2e tests for key flows, alongside Vitest for everything
   else).
   *Why discarded:* real fidelity, but a second test runner and heavier
   CI is disproportionate to the "not enterprise-grade" bar, and overlaps
-  with the manual-screenshot check the visual-stability requirement
-  already mandates. A plausible future addition if a real gap surfaces
-  later — not needed to satisfy this doc's Testability requirement now.
+  with the manual visual-result check the Requirements already mandate.
+  A plausible future addition if a real gap surfaces later — not needed
+  to satisfy the Automated verification requirement now.
 - **node-canvas/Cairo polyfill for jsdom, mocking `CanvasRenderingContext2D`
   and asserting on draw-call sequences, or canvas snapshot/`toDataURL`
   pixel-diffing** (three narrower variants of the canvas-testing
@@ -614,6 +614,12 @@ Where branding text, theme colors, PWA manifest fields, the localStorage
 key prefix, and the home-link target each live as a single source of
 truth. Two live, verified instances of the underlying duplication problem
 are described in the [Design Overview](#cross-cutting-concerns).
+
+The Maintainability requirement's list of values needing a single source
+of truth also names "the path the app is served under." That value is
+addressed separately, in [Axis 8](#axis-8-base-path-determination), because
+its chosen answer removes the value from `config.ts`'s scope entirely
+rather than adding it there — see that axis for why.
 
 - **Chosen: a single `config.ts` module.** See [Design
   Overview](#cross-cutting-concerns).
@@ -646,9 +652,10 @@ live as a module.
 ### Axis 7. DOM template authoring/ownership
 
 How the markup itself is authored — independent of axis 1's logic
-decomposition, and directly implicated by the visual-stability requirement
-(which names "a structural refactor of the DOM template" by name as a risk
-to guard against) and by axis 5 (static `index.html` markup can't `import`
+decomposition, and directly implicated by the Visual result requirement
+(the reworked version must present the same placement, spacing and
+alignment as today's, which came from manual iteration with no other
+specification) and by axis 5 (static `index.html` markup can't `import`
 a config module the way JS-built markup can).
 
 - **Chosen: keep the current template-literal string.** See [Design
@@ -656,9 +663,10 @@ a config module the way JS-built markup can).
 - **Move more markup into static `index.html`**, with JS only
   toggling/populating what genuinely changes at runtime.
   *Why discarded:* a genuine structural refactor of the DOM template —
-  exactly the kind of change the visual-stability requirement singles
-  out as needing careful verification — for a benefit (shared static
-  markup, less JS-templated text) no Requirement actually demands.
+  exactly the kind of change that risks losing the manually-tuned
+  placement/spacing/alignment the Visual result requirement protects —
+  for a benefit (shared static markup, less JS-templated text) no
+  Requirement actually demands.
 - **A small DOM-builder/templating helper** (e.g. a tiny `h(tag, props,
   children)`-style function, hand-rolled, no framework), replacing the
   template-literal string with equivalent JS calls.
@@ -666,6 +674,204 @@ a config module the way JS-built markup can).
   benefits (typo-checking, in-isolation DOM testability) the selected
   architecture already achieves elsewhere (axis 1) without touching the
   template.
+
+### Axis 8. Base-path determination
+
+How the path the app is served under (`/snake/` in production today) is
+decided and threaded into the Vite build, the built asset URLs, and the
+PWA manifest. Ground truth: `vite.config.ts` hardcodes `base: "/snake/"`.
+Production reaches the app's container through host-level Caddy, which
+strips the `/snake/` prefix (`handle_path`) before proxying to the
+container on its own loopback port — so the container's own `nginx.conf`
+never sees or needs to know the `/snake/` prefix, but the HTML/JS/CSS the
+container serves already has `/snake/...` baked into every asset URL by
+the `base` build setting, which only resolves correctly because Caddy's
+stripping happens to match it. This is exactly what the Maintainability
+requirement now forbids ("No deployment-specific value is fixed at build
+time in a way that makes the produced artifact work only at one URL
+path") and what the Self-containment requirement's clone-and-run test
+would catch: building and running this repo's own Docker image with
+nothing else in front of it (no Caddy, no prefix-stripping) serves an
+`index.html` whose asset URLs 404, because nothing strips the `/snake/`
+it's hardcoded to expect.
+
+- **Keep a hardcoded build-time literal** (today's `base: "/snake/"`).
+  **Pros:** simplest possible code; matches production exactly with zero
+  indirection.
+  **Cons:** directly contradicts the Maintainability requirement's
+  anti-requirement; fails the Self-containment clone-and-run test today,
+  as described above; a single build artifact can only ever be correct
+  behind a proxy that strips exactly that prefix.
+- **Build-time value from an environment variable or config file**,
+  consumed by `vite.config.ts`, defaulting to `/snake/` for production
+  but overridable per build.
+  **Pros:** single source of truth for the value; makes a differently-
+  pathed build (e.g. a preview deployment at a different prefix)
+  possible without editing source, only re-running the build with a
+  different variable.
+  **Cons:** still produces one artifact fixed to whichever path it was
+  built for — the produced artifact still only works at one URL path,
+  just a configurable one rather than a literal one; still fails the
+  Self-containment clone-and-run test unless the default happens to
+  match however the cloner runs it (e.g. without a stripping proxy in
+  front).
+- **A fully relative, path-agnostic build** (Vite's `base: "./"`, so
+  every asset reference is relative to wherever `index.html` itself was
+  loaded from, with no path value baked in anywhere).
+  **Pros:** one build artifact is correct at any base path — production,
+  a differently-pathed preview deployment, or a bare `docker run` with no
+  proxy in front — satisfying the Maintainability anti-requirement by
+  construction and passing the Self-containment clone-and-run test
+  without needing Caddy's prefix-stripping to line up with anything;
+  removes the value from the build entirely rather than centralizing it,
+  which is a stronger answer to "single source of truth" than having one
+  correct source, since there's then nothing that could drift.
+  **Cons:** the PWA plugin's generated manifest link, service-worker
+  registration, and icon references must also resolve relatively for
+  this to hold everywhere, not just the JS/CSS bundle Vite's `base`
+  directly controls — a detail to get right, not just a config flag; the
+  Self-containment requirement that "any URL under the app's path loads
+  the app" still depends on the *server* doing SPA-fallback routing
+  correctly for whatever depth of path it's mounted at (axis 10 and the
+  existing `nginx.conf`/Caddy split), which this option doesn't by
+  itself guarantee.
+- **Runtime path detection** (app reads its own mount path at runtime,
+  e.g. from `document.baseURI` or a `<base>` tag, to construct resource
+  URLs itself instead of relying on build-time-resolved relative URLs).
+  **Pros:** none identified beyond the relative-build option — the game
+  has no client-side routing or other logic that needs to know its own
+  absolute path at runtime.
+  **Cons:** solves the same problem as the relative-build option with
+  more moving parts (explicit path-detection code to write and test)
+  for no capability the simpler option lacks.
+
+### Axis 9. PWA manifest identity stability
+
+Whether and how to keep the app's installed identity stable, given the
+PWA identity constraint: the platform derives an installed app's identity
+from its manifest's `start_url` resolved against wherever the manifest
+was served from (there is no explicit `id` field declared today), and
+changing that resolved identity orphans existing installations. Today's
+manifest declares `start_url: "."` and `scope: "."` — both relative to
+`base` — so the resolved identity today is `https://snotalabs.com/snake/`.
+This is a live constraint regardless of axis 8's outcome, because the
+constraint separately fixes the production URL itself as a given, not
+something this rework decides.
+
+- **Keep the current implicit, relative `start_url`/`scope`** (today's
+  mechanism, unchanged).
+  **Pros:** zero change from today's code; standards-compliant (the Web
+  App Manifest spec's own fallback for identity when no `id` is
+  declared); since axis 8's relative-build option doesn't change what
+  path production actually serves from, the resolved identity stays
+  byte-identical to today's, satisfying the constraint without any new
+  mechanism.
+  **Cons:** the identity stays implicit — a future change to `scope`,
+  `start_url`, or where the manifest is served, made without realizing
+  the identity implication, could silently orphan installs, and nothing
+  in the codebase calls that risk out explicitly.
+- **Add an explicit manifest `id` field**, pinned to today's resolved
+  identity, decoupling installed identity from `start_url`/`scope` going
+  forward.
+  **Pros:** makes identity explicit and independent of any future
+  `start_url`/`scope`/hosting change, closing the implicit option's risk
+  for good.
+  **Cons:** solves a problem this round's Requirements don't pose — the
+  production URL is already fixed as a constraint this round, so there
+  is no planned change for an explicit `id` to protect against yet;
+  adding it now is hedging against a hypothetical future rework, which
+  the Motivation's "hygiene, not rigor" bar doesn't call for.
+- **Keep the implicit mechanism, but add explicit verification** (e.g. a
+  documented manual check, or a test asserting the manifest's declared
+  `start_url`/`scope` haven't changed) instead of changing the manifest
+  itself.
+  **Pros:** closes the "could silently regress" risk of the first option
+  without adding a manifest field nothing currently needs.
+  **Cons:** the actual resolved identity depends on where the manifest
+  is *served* (production URL), not just its declared content, which a
+  build-time or unit test can't observe — it could only ever check the
+  declared relative values stay `"."`, which is a weaker guarantee than
+  it sounds.
+
+### Axis 10. Entry-document cache-control strategy
+
+How `index.html` itself is cached, given the Self-containment
+requirement that "a new deployment reaches users promptly... while
+unchanged large assets are not re-fetched." Ground truth: `nginx.conf`
+already sets `Cache-Control: no-cache` on the manifest and service-worker
+files, and long-lived `immutable` caching on hashed `/assets/` and
+`/icons/` files, but the catch-all `location /` block that ultimately
+serves `index.html` sets no explicit header at all, leaving its caching
+behavior to nginx's and browsers' defaults.
+
+- **Add an explicit `no-cache`/`must-revalidate` header on `index.html`**,
+  matching the pattern already used for the manifest and service worker.
+  **Pros:** guarantees every load revalidates against the server before
+  using a cached copy, directly satisfying "reaches users promptly";
+  cheap — a conditional GET against an unchanged file still returns 304
+  with no body, so it doesn't defeat the "unchanged large assets are not
+  re-fetched" half of the same requirement; consistent with the existing
+  pattern for the other non-hashed, must-be-current files.
+  **Cons:** none identified beyond the one line of config it takes to
+  add.
+- **Rely on nginx/browser defaults** (today's status quo: no explicit
+  header on `index.html`).
+  **Pros:** no change needed.
+  **Cons:** leaves prompt-deployment behavior to browser-specific
+  heuristic freshness rules for responses with no explicit
+  `Cache-Control`, which can serve a stale `index.html` from disk cache
+  without even a revalidation round-trip — an unverified assumption
+  standing in for an explicit guarantee the requirement asks for.
+- **Versioned, atomically-swapped deploy directories** (each deploy
+  writes to a fresh content-addressed path; a symlink or server-config
+  swap flips which one is live), removing the need to ever cache-control
+  `index.html` specially since "current" always points at the latest.
+  **Pros:** strongest possible guarantee — no cache to ever be stale.
+  **Cons:** new deploy-tooling infrastructure (build-and-swap scripting,
+  or a different serving mechanism than a single static `dist/` in a
+  Docker image) disproportionate to what one `Cache-Control` header
+  already achieves.
+
+### Axis 11. Dependency vulnerability-scanning mechanism
+
+How the Security requirement — "No code served to the browser... carries
+a known vulnerability. Advisories in tooling whose code never reaches the
+browser are acceptable, each recorded with the reason for accepting it"
+— is checked, distinct from axis 4's lint/format tooling choice.
+
+- **`npm audit` as a CI-blocking gate**, run alongside lint/typecheck/
+  test/build in the same required-check pipeline.
+  **Pros:** built into the existing package manager, no new account or
+  service; naturally produces a pass/fail result that fits the
+  Automated-verification requirement's "every proposed change is
+  automatically checked... must pass"; can be scoped to production
+  dependencies only, which is what "code served to the browser" actually
+  means, keeping the accept-with-reason carve-out narrow and meaningful.
+  **Cons:** `npm audit`'s severity classification doesn't itself
+  distinguish "reaches the browser" from "build-only tooling" — that
+  split has to be applied by hand when recording an accepted exception.
+- **GitHub Dependabot alerts** (passive advisory notifications on the
+  repo, no CI gate).
+  **Pros:** zero setup beyond enabling a repo setting; catches the same
+  advisories `npm audit` would.
+  **Cons:** advisory only — nothing stops a vulnerable change from
+  landing, which doesn't satisfy "every proposed change is automatically
+  checked... must pass"; would need pairing with a CI gate anyway to
+  meet the requirement, at which point it's redundant with the first
+  option.
+- **A third-party scanning service** (e.g. Snyk).
+  **Pros:** broader vulnerability database and remediation guidance than
+  `npm audit` alone in some ecosystems.
+  **Cons:** a new external account/service and its own config for a
+  hobby project where `npm audit` already covers the same npm-ecosystem
+  dependencies this project has — disproportionate to the "hygiene, not
+  rigor" bar.
+- **Manual periodic review** (e.g. checking for advisories by hand before
+  releases, no automation).
+  **Pros:** no tooling to set up.
+  **Cons:** directly contradicts the Automated-verification requirement,
+  which requires every proposed change to be automatically checked, not
+  reviewed on some other cadence.
 
 ## Implementation Plan
 
