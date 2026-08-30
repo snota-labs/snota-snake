@@ -452,9 +452,10 @@ pure derivations of state, so tests supply state and assert on output.
 ### Cross-cutting concerns
 
 **Config centralization.** One `config.ts` module — branding text, theme
-colors (including the snake/food gameplay palette), PWA manifest fields,
-the `localStorage` key prefix, the home-link target — imported by both app
-code and `vite.config.ts`'s Node-side manifest config. This closes two
+colors (including the snake/food gameplay palette), the PWA manifest's
+name/colors/icons, the `localStorage` key prefix, the home-link target —
+imported by both app code and `vite.config.ts`'s Node-side manifest
+config. This closes two
 live, verified duplication bugs: `index.html`'s `<meta theme-color>`
 (`#111827`) already disagrees with the PWA manifest's `theme_color`
 (`#101318`), and `styles.css`'s `--red-player`/`--blue-player` already
@@ -668,6 +669,13 @@ depending which option is chosen there, it either remains a value this
 axis's config module would own (a hardcoded or env-sourced base path), or
 is removed from the build entirely, in which case there is nothing left
 to centralize.
+
+Not every PWA manifest field ends up centralized here: `start_url` and
+`scope` are addressed separately, in
+[Axis 9](#axis-9-pwa-manifest-identity-stability), which resolves in
+favor of leaving them as literals precisely so this axis's config module
+doesn't become a place a future edit could change them without noticing
+the installed-app-identity consequence.
 
 - **Chosen: a single `config.ts` module.** See [Design
   Overview](#cross-cutting-concerns).
