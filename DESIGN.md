@@ -77,9 +77,10 @@ advances the game by one step before play continues.
   play on alone.
 - If every surviving snake dies on the same step, the round is a draw and no
   win is awarded.
-- In two-player, round wins are tallied across rounds within a match. The
-  tally lasts for the current match only — starting a new game clears it —
-  and is never persisted.
+- In two-player, the game keeps a running count of round wins per player
+  across a match — a match being however many rounds are played back to
+  back. Starting a new game resets the count to zero, and it is never
+  saved: closing the app loses it too.
 - Each round restarts snake positions, scores and level; the match tally and
   the persisted best score carry across rounds.
 - Players are identified by colour — player one red, player two blue — on the
@@ -92,31 +93,39 @@ advances the game by one step before play continues.
 
 **Controls:**
 
-- Arrow keys control player one. WASD controls player two in two-player mode,
-  and also controls player one in single-player mode.
-- Per-player on-screen turn controls, which turn left or right relative to a
-  heading rather than steering to a fixed compass direction, and swipe on the
-  board for player one. A swipe steers player one in the swiped compass
-  direction, and registers only past a minimum distance so incidental taps do
-  not steer.
-- A turn from the on-screen controls is relative to the most recently
-  accepted turn, not to the direction currently drawn, so two quick turns the
-  same way produce a U-turn.
-- Turns that would reverse into the snake's own neck, and turns repeating the
-  direction already travelled or already accepted, are not accepted.
-- Once a turn is accepted it must be honoured, and never displaced by later
-  input. The number of accepted-but-unplayed turns may be bounded; at the
-  bound, further input is refused rather than an accepted turn discarded.
-- Turn controls are inert outside active play.
-- Non-playing screens are operable from the keyboard: choosing one or two
-  players, resuming a paused game, and starting the next round.
-- Input presentation auto-detects a sensible default from the device and can
-  be manually overridden; the override persists across sessions, and without
-  one the detection reacts to the device changing mid-session.
-- Input presentation selects between two distinct layouts, differing in more
-  than the controls: one with on-screen turn controls, and one with keyboard
-  key hints, no on-screen turn controls, and only the first player's panel
-  shown in two-player.
+- Two input presentations exist — one built around on-screen touch controls,
+  one built around a keyboard — auto-detected from the device and
+  manually overridable; the override persists across sessions, and without
+  one the detection reacts to the device changing mid-session. The two
+  layouts differ in more than which controls are shown — including the
+  player-colour presentation described above, and in two-player, only the
+  keyboard layout shows the first player's panel alone rather than both.
+
+  Keyboard:
+  - Arrow keys control player one. WASD controls player two in two-player
+    mode, and also controls player one in single-player mode.
+
+  Touch:
+  - Per-player on-screen turn controls, which turn left or right relative
+    to a heading rather than steering to a fixed compass direction, and
+    swipe on the board for player one. A swipe steers player one in the
+    swiped compass direction, and registers only past a minimum distance
+    so incidental taps do not steer.
+  - A turn from the on-screen controls is relative to the most recently
+    accepted turn, not to the direction currently drawn, so two quick turns
+    the same way produce a U-turn.
+  - Turn controls are inert outside active play.
+
+  Shared, regardless of presentation or input method:
+  - Non-playing-screen controls remain keyboard-operable regardless of the
+    active input presentation: choosing one or two players, resuming a
+    paused game, and starting the next round.
+  - Turns that would reverse into the snake's own neck, and turns repeating
+    the direction already travelled or already accepted, are not accepted.
+  - Once a turn is accepted it must be honoured, and never displaced by
+    later input. The number of accepted-but-unplayed turns may be bounded;
+    at the bound, further input is refused rather than an accepted turn
+    discarded.
 
 **Screens and flow:**
 
@@ -189,8 +198,10 @@ advances the game by one step before play continues.
 - Each snake's head is drawn distinctly from its body, so the direction of
   travel is readable at a glance.
 - Landscape on phones and tablets has no dedicated layout, and still has none
-  afterwards; the resulting cramped presentation is not a defect to be
-  resolved here.
+  afterwards: a landscape layout was tried and didn't generalize — workable
+  for single-player, awkward for two-player, and unworkable wherever the
+  browser doesn't collapse its address bar — so the resulting cramped
+  presentation is accepted rather than treated as a defect to fix here.
 - Browser gestures that would otherwise interfere with play — page scrolling
   and pull-to-refresh from a swipe on the board, and zoom or text selection
   from rapid tapping of the on-screen controls — remain suppressed, and
@@ -219,8 +230,11 @@ advances the game by one step before play continues.
 
 **Browser/device compatibility:**
 
-- Current Chrome, Safari including iOS Safari, Firefox, and Edge, on desktop
-  and mobile.
+- Current, evergreen versions of the browsers in real use, on desktop and
+  mobile: Chrome, Safari (including iOS Safari), Firefox, and Edge. Chrome
+  and Edge share the same underlying rendering engine, so this is
+  effectively three distinct engines to satisfy (Blink, WebKit, Gecko), not
+  four independent browsers.
 
 **Performance:**
 
@@ -428,6 +442,7 @@ overlaps with required manual screenshots) — see
 | Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
 | Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against `dom.ts`/`input.ts` | Vitest + jsdom |
 | Visual layout (spacing, alignment, mobile/tablet polish) | Manual before/after screenshot comparison (per Requirements) | Manual |
+| Cross-engine compatibility | One-time manual spot-check per rendering engine (Chrome for Blink, Safari for WebKit, Firefox for Gecko — Edge shares Blink with Chrome, so isn't separately checked), each on one desktop and one mobile device, before shipping | Manual |
 
 No test runner touches a real browser or canvas — everything above is
 achievable because the architecture keeps rendering and DOM updates as
