@@ -340,8 +340,9 @@ place; the input-queue-drop and best-score-overwrite bugs, already fixed
 ad hoc in the current code, are pure-logic bugs whose fixes land as
 core/storage unit tests with no mocking, making them structurally
 regression-proof rather than one-off patches; module boundaries map
-directly onto the Testability requirement's two buckets (pure logic,
-user-facing behavior); low conceptual overhead for a ~600-line game.
+directly onto the Automated verification requirement's two buckets (pure
+logic, user-facing behavior); low conceptual overhead for a ~600-line
+game.
 **Cons:** today's `tick()` mutates snake/state objects in place
 (`body.unshift`/`body.pop`); making it a true `state -> state` function
 means reworking that update logic, not just relocating side effects — a
@@ -424,8 +425,8 @@ of "what to draw" (cell positions and colors) and a thin, deliberately
 untested executor that paints that list onto the 2D context — the exact
 data shape is an implementation detail.
 **Pros:** makes "what would be drawn" — the literal "correct in-game
-effect" the Testability requirement asks for — unit-testable in plain
-Vitest, with no browser or real canvas.
+effect" the Automated verification requirement asks for — unit-testable
+in plain Vitest, with no browser or real canvas.
 **Cons:** a small refactor of the render layer beyond what's otherwise
 needed.
 **Rejected alternatives:** testing state only (proxy, doesn't cover
@@ -461,9 +462,45 @@ duplicate `main.ts`'s `snakePaint` literals (`#e11d48`/`#2563eb`) — canvas
 code should import those colors from `config.ts` instead of hardcoding
 them. **Con:** `index.html`'s own static `<meta>`/`<title>` tags can't
 `import` a TS module, so keeping them in sync needs a documented
-convention or a lightweight CI check, not new build machinery. Rejected:
-CSS custom properties as the single mechanism — see
-[§5](#axis-5-config-centralization).
+convention or a lightweight CI check, not new build machinery.
+`config.ts` supplies the PWA manifest fields it owns (name, colors,
+icons), but deliberately leaves `start_url` and `scope` untouched at
+their current relative (`"."`) values — changing them would change the
+resolved installed-app identity and orphan existing installations, so
+this is a "leave alone" decision, not an omission. Rejected: CSS custom
+properties as the single mechanism — see
+[§5](#axis-5-config-centralization); an explicit manifest `id` field, and
+identity verification, for manifest identity — see
+[§9](#axis-9-pwa-manifest-identity-stability).
+
+**Base path.** `vite.config.ts` sets `base: "./"` instead of a hardcoded
+or environment-sourced path, so the build artifact's asset references
+are all relative and the same build works unmodified at any URL prefix —
+production, a differently-pathed preview deployment, or a bare `docker
+run` with nothing in front of it — rather than needing a value
+centralized anywhere; there is no base-path value for `config.ts` or
+anything else to own. Accepted gap: `nginx.conf`'s SPA-fallback rewrite
+keeps the browser's address bar at whatever path was requested, so a
+request nested more than one segment (or with a trailing slash) under
+the app's root would get back relative asset references that resolve
+against the wrong depth — not a problem in current real usage, since the
+app has no nested URLs, but worth keeping in mind if that ever changes.
+Rejected: a hardcoded literal (today's shape), an environment-sourced
+build-time value, runtime path detection — see
+[§8](#axis-8-base-path-determination).
+
+**Entry-document caching.** `nginx.conf` gains an explicit
+`Cache-Control: no-cache`/`must-revalidate` header on `index.html`,
+matching the treatment its manifest and service-worker files already
+get, so a browser with no service worker active yet (or ever) always
+revalidates against the server rather than relying on unspecified
+browser-heuristic freshness rules. This is complementary to, not a
+replacement for, the PWA's existing `autoUpdate`/`navigateFallback` flow
+(unchanged, already in place), which is the primary mechanism behind a
+new deployment applying without prompting a returning, already-cached
+user. Rejected: relying on nginx/browser defaults (today's shape),
+versioned atomically-swapped deploy directories — see
+[§10](#axis-10-entry-document-cache-control-strategy).
 
 **Persistence boundary.** A small typed `storage.ts` API (e.g. `getBest()`,
 `setBestIfHigher(score, opts)`) replaces inline `localStorage` calls. This
@@ -477,15 +514,23 @@ of none. Rejected: inline calls scattered across modules — see
 **DOM template ownership.** The ~75-line template-literal string in
 `main.ts` stays in its current shape; `dom.ts` takes ownership of it and
 thereafter only toggles existing nodes (text/classes/`hidden`), never
-re-templating. No Requirement demands restructuring it, and the
-visual-stability requirement specifically names that restructuring as a
-risk to avoid. Rejected: moving markup into static `index.html`, a
-DOM-builder helper — see [§7](#axis-7-dom-template-authoringownership).
+re-templating. No Requirement demands restructuring it, and restructuring
+it is exactly the kind of change that risks losing the manually-tuned
+placement/spacing/alignment the Visual result requirement protects.
+Rejected: moving markup into static `index.html`, a DOM-builder helper —
+see [§7](#axis-7-dom-template-authoringownership).
 
-**Lint/format & CI.** Biome (single tool, single config) plus a GitHub
-Actions workflow running lint, typecheck, test, and build as a required PR
-check. Rejected: ESLint + Prettier — see
-[§4](#axis-4-lintformat-tooling).
+**Lint/format, CI & vulnerability scanning.** Biome (single tool, single
+config) plus a GitHub Actions workflow running lint, typecheck, test,
+build, and `npm audit` across the full dependency tree, as a single
+required PR check — everything in `package.json` is a devDependency (no
+`dependencies` entry at all), so there's no prod/dev split to scope the
+audit to; any advisory accepted rather than fixed is recorded inline with
+the reason it doesn't reach the browser, per the Security requirement's
+carve-out. Rejected: ESLint + Prettier for lint/format — see
+[§4](#axis-4-lintformat-tooling); Dependabot alerts, a third-party
+scanner, and manual review for vulnerability scanning — see
+[§11](#axis-11-dependency-vulnerability-scanning-mechanism).
 
 ## Alternatives Considered
 
@@ -536,8 +581,9 @@ How game state changes propagate to canvas rendering and DOM/HUD updates.
   calls.** See [Design Overview](#state--render-flow).
 - **Full re-render via naive re-templating** (re-run the `innerHTML`
   template string on every state change, recreating every DOM node).
-  *Why discarded:* recreating DOM nodes risks the unintentional layout
-  change the visual-stability requirement warns against, and destroys
+  *Why discarded:* recreating DOM nodes risks an unintentional layout
+  change, which the Visual result requirement's placement/spacing/
+  alignment preservation rules out, and destroys
   and recreates interactive elements on every update, breaking
   keyboard-focus continuity — conflicts with the Accessibility
   requirement.
