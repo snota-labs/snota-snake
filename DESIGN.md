@@ -708,6 +708,9 @@ blank app.
   anti-requirement; fails the Self-containment clone-and-run test today,
   as described above; a single build artifact can only ever be correct
   behind a proxy that strips exactly that prefix.
+  *Why discarded:* contradicts the Maintainability anti-requirement and
+  fails the clone-and-run test outright — the exact problem this axis
+  exists to fix.
 - **Build-time value from an environment variable or config file**,
   consumed by `vite.config.ts`, defaulting to `/snake/` for production
   but overridable per build.
@@ -721,7 +724,11 @@ blank app.
   Self-containment clone-and-run test unless the default happens to
   match however the cloner runs it (e.g. without a stripping proxy in
   front).
-- **A fully relative, path-agnostic build** (Vite's `base: "./"`, so
+  *Why discarded:* still bakes a single artifact to a single path per
+  build, so it doesn't clear the Maintainability anti-requirement's bar
+  any better than a literal does, and still fails clone-and-run unless
+  the default happens to match the cloner's setup.
+- **Chosen: a fully relative, path-agnostic build** (Vite's `base: "./"`, so
   every asset reference is relative to wherever `index.html` itself was
   loaded from, with no path value baked in anywhere).
   **Pros:** one build artifact is correct at any base path — production,
@@ -751,6 +758,14 @@ blank app.
   so this is a real interaction between this option and the existing
   server fallback to verify or account for, not one this option resolves
   by itself.
+  *Why chosen:* the only option that satisfies the Maintainability
+  anti-requirement by construction rather than by discipline, and the
+  only one that passes the Self-containment clone-and-run test without
+  depending on an external proxy's stripping behavior lining up with a
+  baked-in value. Its remaining nested-path gap is a narrow, currently
+  unused corner (the game has no nested URLs in real use) and is a
+  server-fallback detail to account for separately — not a reason to
+  keep a build-time path value both Requirements already rule out.
 - **Runtime path detection** (app reads its own mount path at runtime,
   e.g. from `document.baseURI` or a `<base>` tag, to construct resource
   URLs itself instead of relying on build-time-resolved relative URLs).
@@ -760,6 +775,8 @@ blank app.
   **Cons:** solves the same problem as the relative-build option with
   more moving parts (explicit path-detection code to write and test)
   for no capability the simpler option lacks.
+  *Why discarded:* strictly dominated by the chosen option — same
+  outcome, more hand-rolled code and tests, no added capability.
 
 ### Axis 9. PWA manifest identity stability
 
@@ -776,8 +793,8 @@ This is a live constraint regardless of axis 8's outcome, because the
 constraint separately fixes the production URL itself as a given, not
 something this rework decides.
 
-- **Keep the current implicit, relative `start_url`/`scope`** (today's
-  mechanism, unchanged).
+- **Chosen: keep the current implicit, relative `start_url`/`scope`**
+  (today's mechanism, unchanged).
   **Pros:** zero change from today's code; standards-compliant (the Web
   App Manifest spec's own fallback for identity when no `id` is
   declared); regardless of axis 8's outcome, none of its options change
@@ -788,6 +805,12 @@ something this rework decides.
   `start_url`, or where the manifest is served, made without realizing
   the identity implication, could silently orphan installs, and nothing
   in the codebase calls that risk out explicitly.
+  *Why chosen:* the identity constraint fixes the production URL as a
+  given this round — a different question from base-path portability
+  (axis 8) — and nothing in this round's Requirements touches
+  `start_url`, `scope`, or hosting. There is no identity-affecting change
+  this round to protect against, so the implicit mechanism just needs to
+  keep resolving correctly, not be replaced.
 - **Add an explicit manifest `id` field**, pinned to today's resolved
   identity, decoupling installed identity from `start_url`/`scope` going
   forward.
@@ -799,6 +822,8 @@ something this rework decides.
   is no planned change for an explicit `id` to protect against yet;
   adding it now is hedging against a hypothetical future rework, which
   the Motivation's "hygiene, not rigor" bar doesn't call for.
+  *Why discarded:* hedges against a hypothetical future host/URL change
+  no Requirement poses this round — over the "hygiene, not rigor" line.
 - **Keep the implicit mechanism, but add explicit verification** (e.g. a
   documented manual check, or a test asserting the manifest's declared
   `start_url`/`scope` haven't changed) instead of changing the manifest
@@ -810,6 +835,10 @@ something this rework decides.
   build-time or unit test can't observe — it could only ever check the
   declared relative values stay `"."`, which is a weaker guarantee than
   it sounds.
+  *Why discarded:* the thing actually worth verifying — resolved
+  identity at production's real serving location — isn't observable from
+  a build-time or unit test; it would only buy false confidence at
+  nonzero cost.
 
 ### Axis 10. Entry-document cache-control strategy
 
@@ -833,8 +862,9 @@ cache-control on `index.html` governs is the first load before any
 service worker is active (or if it's ever unavailable) — a narrower,
 complementary case, which is what the options below actually compare.
 
-- **Add an explicit `no-cache`/`must-revalidate` header on `index.html`**,
-  matching the pattern already used for the manifest and service worker.
+- **Chosen: add an explicit `no-cache`/`must-revalidate` header on
+  `index.html`**, matching the pattern already used for the manifest and
+  service worker.
   **Pros:** guarantees every load revalidates against the server before
   using a cached copy, directly satisfying "reaches users promptly";
   cheap — a conditional GET against an unchanged file still returns 304
@@ -843,6 +873,11 @@ complementary case, which is what the options below actually compare.
   pattern for the other non-hashed, must-be-current files.
   **Cons:** none identified beyond the one line of config it takes to
   add.
+  *Why chosen:* it's a one-line addition with no identified downside,
+  gives a positive guarantee for the first-load/no-service-worker-yet
+  case the autoUpdate flow above doesn't cover, and closes an
+  inconsistency rather than opening a new mechanism — the manifest and
+  service worker already get this treatment.
 - **Rely on nginx/browser defaults** (today's status quo: no explicit
   header on `index.html`).
   **Pros:** no change needed.
@@ -851,6 +886,10 @@ complementary case, which is what the options below actually compare.
   `Cache-Control`, which can serve a stale `index.html` from disk cache
   without even a revalidation round-trip — an unverified assumption
   standing in for an explicit guarantee the requirement asks for.
+  *Why discarded:* leaves the requirement's guarantee to unspecified
+  browser heuristics instead of the explicit guarantee the requirement
+  and the Self-containment "defined within this repo" wording both ask
+  for.
 - **Versioned, atomically-swapped deploy directories** (each deploy
   writes to a fresh content-addressed path; a symlink or server-config
   swap flips which one is live), removing the need to ever cache-control
@@ -860,6 +899,9 @@ complementary case, which is what the options below actually compare.
   or a different serving mechanism than a single static `dist/` in a
   Docker image) disproportionate to what one `Cache-Control` header
   already achieves.
+  *Why discarded:* new deploy infrastructure to solve a problem one
+  config line already solves — disproportionate to the "hygiene, not
+  rigor" bar.
 
 ### Axis 11. Dependency vulnerability-scanning mechanism
 
@@ -868,8 +910,8 @@ a known vulnerability. Advisories in tooling whose code never reaches the
 browser are acceptable, each recorded with the reason for accepting it"
 — is checked, distinct from axis 4's lint/format tooling choice.
 
-- **`npm audit` as a CI-blocking gate**, run alongside lint/typecheck/
-  test/build in the same required-check pipeline.
+- **Chosen: `npm audit` as a CI-blocking gate**, run alongside
+  lint/typecheck/test/build in the same required-check pipeline.
   **Pros:** built into the existing package manager, no new account or
   service; naturally produces a pass/fail result that fits the
   Automated-verification requirement's "every proposed change is
@@ -884,6 +926,13 @@ browser are acceptable, each recorded with the reason for accepting it"
   carve-out — recording, per advisory, whether that package's code
   reaches the browser — has to be applied by hand rather than mechanically
   via a prod/dev split.
+  *Why chosen:* the only option producing the pass/fail result the
+  Automated-verification requirement demands without a new external
+  account, disproportionate for a hobby project on a single ecosystem.
+  The full-tree-audit-by-hand con is a property of this project's flat
+  devDependency structure and the Security requirement's own wording,
+  not something a different tool would avoid — the requirement already
+  anticipates by-hand accept-with-reason triage.
 - **GitHub Dependabot alerts** (passive advisory notifications on the
   repo, no CI gate).
   **Pros:** zero setup beyond enabling a repo setting; catches the same
@@ -893,6 +942,9 @@ browser are acceptable, each recorded with the reason for accepting it"
   checked... must pass"; would need pairing with a CI gate anyway to
   meet the requirement, at which point it's redundant with the first
   option.
+  *Why discarded:* advisory-only, so it can't alone satisfy "must pass";
+  pairing it with a gate anyway makes it redundant with the chosen option
+  rather than an alternative to it.
 - **A third-party scanning service** (e.g. Snyk).
   **Pros:** broader vulnerability database and remediation guidance than
   `npm audit` alone in some ecosystems.
@@ -900,12 +952,18 @@ browser are acceptable, each recorded with the reason for accepting it"
   hobby project where `npm audit` already covers the same npm-ecosystem
   dependencies this project has — disproportionate to the "hygiene, not
   rigor" bar.
+  *Why discarded:* new external account/config duplicating coverage
+  `npm audit` already provides over this project's npm-only dependency
+  tree — disproportionate to the stated bar.
 - **Manual periodic review** (e.g. checking for advisories by hand before
   releases, no automation).
   **Pros:** no tooling to set up.
   **Cons:** directly contradicts the Automated-verification requirement,
   which requires every proposed change to be automatically checked, not
   reviewed on some other cadence.
+  *Why discarded:* directly contradicts the requirement that every
+  proposed change be automatically checked, not reviewed on a separate
+  cadence.
 
 ## Implementation Plan
 
