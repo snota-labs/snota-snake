@@ -1026,46 +1026,53 @@ browser are acceptable, each recorded with the reason for accepting it"
 ### Conventions
 
 *TODO: branch/PR mechanics (all work on `production-grade-rework`, PR #2);
-every step ends with the full check suite green; checkbox upkeep; where
-deliberate deviations get flipped; fixing earlier sections per WA.*
+every step ends with the full check suite green; checkbox upkeep; each
+deliberate deviation flips in the step that rewrites its code; fixing
+earlier sections per WA.*
 
 ### Testing approach
 
 *TODO: cadence (characterization net first, unit tests per extracted
 module, suite green throughout); level per component; what is gated
-between steps vs. checked only at acceptance; the baseline being `main`
-(`33e1eb8`), not what prod runs (`5e088d1`).*
+between steps vs. checked only at acceptance; behavioural baseline is
+`main` (`33e1eb8`); visual baseline is prod (identical visually to
+`main`: `5e088d1..33e1eb8` touches only logic in `main.ts`).*
 
 ### Module interfaces
 
-*TODO: the public seams the Design Overview leaves implicit — the core's
-state/transition surface incl. screen flow and injected randomness; the
-app's boot contract the characterization harness depends on; how
-`main.ts` owns time.*
+*TODO: (a) boot contract the characterization harness relies on —
+exactly what today's `main.ts` already allows, no new hook; (b) for
+Steps 5–8: the core's state/transition surface incl. screen flow and
+injected randomness, and how `main.ts` owns time.*
 
-### Step 1. Tooling, CI, and baseline capture
+### Step 1. Tooling, CI, repo protection, prod at `main`
 
-*TODO: Vitest+jsdom, Biome, typecheck, build and audit wired into one CI
-workflow; audit triage with an accepted-advisory record the gate reads;
-repo made public + branch protection requiring the check (Nils);
-baseline screenshots of `main` captured before any source change.*
+*TODO: Vitest+jsdom, Biome, typecheck, build, audit in one CI workflow;
+today's `main.ts` excluded from Biome and empty test suite allowed until
+Step 2; audit triage + accepted-advisory record the gate reads; repo
+public + branch protection requiring the check (Nils); deploy `main` to
+prod (separates PR #3's fixes from the rework); record the
+existing-install device's stored values before any preview use.*
 
 ### Step 2. Characterization tests against today's `main.ts`
 
-*TODO: black-box jsdom harness (canvas sink, clock, randomness,
-matchMedia, storage control); behaviours to cover, from Requirements;
-deliberate deviations encoded as expected-failing.*
+*TODO: black-box jsdom harness per the boot contract; behaviours to
+cover, from Requirements; deliberate deviations encoded as
+expected-failing; then apply Biome to `main.ts` with the suite green.*
 
 ### Step 3. Build and serving changes
 
 *TODO: relative base; `index.html` cache header; any-URL loading incl.
-the nested-path gap; clone-and-run check of the Docker image.*
+the nested-path gap; clone-and-run check of the Docker image; first
+preview deploy (proves the same artifact works under a two-segment
+prefix, and rehearses the preview flow).*
 
 ### Step 4. `config.ts` and `storage.ts`
 
-*TODO: single sources of truth, theme-colour collapse (deviation),
-sync check for `index.html`/`styles.css` copies; storage API with
-failure handling; persisted key/format preservation.*
+*TODO: single sources of truth; theme-colour collapse (deviation); sync
+check for `index.html`/`styles.css` copies; storage API; storage-failure
+handling (deviation — needs a Requirements entry); persisted key/format
+preservation.*
 
 ### Step 5. Pure core: `game-logic.ts`
 
@@ -1077,30 +1084,33 @@ Automated verification list.*
 *TODO: draw-command derivation + thin painter; unit tests incl. head
 distinct from body.*
 
-### Step 7. `dom.ts`, `input.ts`, thin `main.ts`
+### Step 7. `dom.ts`
 
-*TODO: shell extraction; characterization suite unchanged and green.*
+*TODO: template ownership moves unchanged; HUD/screen toggling; tests.*
 
-### Step 8. Remaining deliberate deviations
+### Step 8. `input.ts` and thin `main.ts`
 
-*TODO: keyboard-operable turn controls; stop stripping `?players=`;
-resume without a step; flip their expected-failing tests.*
+*TODO: input extraction + keyboard-operable turn controls (deviation);
+orchestrator incl. stop stripping `?players=` and resume without a step
+(deviations); flip their expected-failing tests here.*
 
-### Step 9. Acceptance on preview
+### Step 9. Acceptance
 
-*TODO: preview deploy; visual before/after vs baseline; device matrix;
-PWA install/offline/update; accessibility; fix loop. Preview shares
-origin (and `localStorage`) with prod.*
+*TODO: preview deploy for app behaviour: visual vs prod, device matrix,
+PWA install/offline/update, accessibility; final Docker image for
+everything `nginx.conf` defines (preview doesn't use it); fix loop.
+Preview shares origin and `localStorage` with prod.*
 
-### Step 10. Requirements traceability and merge
+### Step 10. Requirements traceability, review, merge
 
-*TODO: every Requirement mapped to its evidence; security/audit record;
-code review; Nils LGTM; merge.*
+*TODO: every Requirement mapped to evidence, deploy-dependent ones marked
+pending; audit record; code review; Nils LGTM; merge.*
 
 ### Step 11. Production deploy and post-deploy verification
 
 *TODO: SHA-tagged deploy, rollback image kept; existing-install checks
-(same app, data kept, update without prompt); headers through Caddy.*
+(same app, data kept, update without prompt); headers through Caddy;
+fill in the pending traceability items.*
 
 ### Step 12. Final reconciliation
 
