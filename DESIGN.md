@@ -1021,4 +1021,88 @@ browser are acceptable, each recorded with the reason for accepting it"
 
 ## Implementation Plan
 
-*(pending)*
+*(skeleton — headings and placeholder notes only; content pending)*
+
+### Conventions
+
+*TODO: branch/PR mechanics (all work on `production-grade-rework`, PR #2);
+every step ends with the full check suite green; checkbox upkeep; where
+deliberate deviations get flipped; fixing earlier sections per WA.*
+
+### Testing approach
+
+*TODO: cadence (characterization net first, unit tests per extracted
+module, suite green throughout); level per component; what is gated
+between steps vs. checked only at acceptance; the baseline being `main`
+(`33e1eb8`), not what prod runs (`5e088d1`).*
+
+### Module interfaces
+
+*TODO: the public seams the Design Overview leaves implicit — the core's
+state/transition surface incl. screen flow and injected randomness; the
+app's boot contract the characterization harness depends on; how
+`main.ts` owns time.*
+
+### Step 1. Tooling, CI, and baseline capture
+
+*TODO: Vitest+jsdom, Biome, typecheck, build and audit wired into one CI
+workflow; audit triage with an accepted-advisory record the gate reads;
+repo made public + branch protection requiring the check (Nils);
+baseline screenshots of `main` captured before any source change.*
+
+### Step 2. Characterization tests against today's `main.ts`
+
+*TODO: black-box jsdom harness (canvas sink, clock, randomness,
+matchMedia, storage control); behaviours to cover, from Requirements;
+deliberate deviations encoded as expected-failing.*
+
+### Step 3. Build and serving changes
+
+*TODO: relative base; `index.html` cache header; any-URL loading incl.
+the nested-path gap; clone-and-run check of the Docker image.*
+
+### Step 4. `config.ts` and `storage.ts`
+
+*TODO: single sources of truth, theme-colour collapse (deviation),
+sync check for `index.html`/`styles.css` copies; storage API with
+failure handling; persisted key/format preservation.*
+
+### Step 5. Pure core: `game-logic.ts`
+
+*TODO: state→state rewrite of tick and friends; rule unit tests per the
+Automated verification list.*
+
+### Step 6. `render.ts`
+
+*TODO: draw-command derivation + thin painter; unit tests incl. head
+distinct from body.*
+
+### Step 7. `dom.ts`, `input.ts`, thin `main.ts`
+
+*TODO: shell extraction; characterization suite unchanged and green.*
+
+### Step 8. Remaining deliberate deviations
+
+*TODO: keyboard-operable turn controls; stop stripping `?players=`;
+resume without a step; flip their expected-failing tests.*
+
+### Step 9. Acceptance on preview
+
+*TODO: preview deploy; visual before/after vs baseline; device matrix;
+PWA install/offline/update; accessibility; fix loop. Preview shares
+origin (and `localStorage`) with prod.*
+
+### Step 10. Requirements traceability and merge
+
+*TODO: every Requirement mapped to its evidence; security/audit record;
+code review; Nils LGTM; merge.*
+
+### Step 11. Production deploy and post-deploy verification
+
+*TODO: SHA-tagged deploy, rollback image kept; existing-install checks
+(same app, data kept, update without prompt); headers through Caddy.*
+
+### Step 12. Final reconciliation
+
+*TODO: DESIGN.md matches what was built; README; snota-labs-setup
+pointers if stale; delete WA.md; docs-only PR.*
