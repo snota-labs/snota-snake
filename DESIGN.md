@@ -1060,22 +1060,27 @@ browser are acceptable, each recorded with the reason for accepting it"
 
 The steps run in order. Each one ends with the whole check suite green.
 The Design Overview says *what* is built; this section says in what order,
-how each step is checked, and the seams between modules that the Overview
-leaves implicit.
+how each step is checked, and the test harness's contract with the app.
 
 ### Conventions
 
 - **Branch and PR.** All work is on `production-grade-rework` (PR #2, retitled
-  once implementation starts). Commit at every substep (WA). Push at the end
-  of every step so CI runs on it. It stays the only open PR on this repo until
+  once implementation starts). Commit at every substep. Push at the end of
+  every step so CI runs on it. It stays the only open PR on this repo until
   it merges in Step 10. The fix PRs in Step 11 and the docs PR in Step 12 then
   reuse the same branch name, restarted from `main` each time.
+- **Who.** Items marked **Nils** need Nils, on real devices. Everything else
+  is the agent's. The agent has no browser of its own, so its browser checks
+  ("headless check" below) run in a throwaway headless Chromium container
+  started for the check and removed afterwards. It drives the app, plays a
+  few moves of each mode in each layout, and looks at the screenshots. This
+  is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
   typecheck, test, build and audit pass locally and in CI on the pushed head;
   a fresh read-only subagent has reviewed the step's diff against Requirements
   and the Design Overview, looping until it reports only nits; and the
   step-specific checks below pass. Coding subagents work in a git worktree,
-  and their diff is reviewed before it is kept (WA).
+  and their diff is reviewed before it is kept.
 - **Deliberate deviations.** Each deviation in the Requirements is first
   written as an expected-failing test (Step 2, or the step named below where
   jsdom can't observe it). It switches to a normal passing test in the step
@@ -1084,14 +1089,17 @@ leaves implicit.
   | Deviation | Expected-failing test written in | Switches to passing in |
   |---|---|---|
   | Theme colours collapse to one value | Step 4 (config sync test) | Step 4 |
-  | Game stays playable when storage is unavailable | Step 2 | Step 4 |
+  | Game stays playable when storage is unavailable at boot, or refuses a write mid-game (best-score update, layout override) | Step 2 | Step 4 |
   | On-screen turn controls operable from the keyboard | Step 2 | Step 8 |
   | `?players=` no longer stripped | Step 2 | Step 8 |
   | Resume doesn't advance a step | Step 2 | Step 8 |
 
 - **Earlier sections.** If a step shows that Requirements or the Design
-  Overview is wrong, fix that section in the same branch per WA before
-  continuing. Don't build around the error.
+  Overview is wrong, fix that section in the same branch before continuing,
+  and propagate the fix forward. Don't build around the error.
+- **New audit advisories.** One published mid-plan is handled in the step
+  where it turns CI red: fixed, or added to the accepted list with its
+  reason if it doesn't reach the browser.
 
 ### Deploy procedures
 
@@ -1103,22 +1111,27 @@ on it.
   From Step 3 on, the build is path-independent, so it is published **without**
   the README's `--base` override. That the same artifact works at
   `/_preview/snake/` is itself evidence for the Maintainability requirement.
-  Check the slot's `_meta.json` before overwriting it. A preview is plain
-  static files served by the root site's nginx, so it shows nothing about this
-  repo's `nginx.conf`. That is checked against the Docker image instead.
+  Check the slot's `_meta.json` before overwriting it. If there is none, ask
+  Nils once before the first overwrite. A preview is plain static files
+  served by the root site's nginx, so it shows nothing about this repo's
+  `nginx.conf`. That is checked against the Docker image instead.
 - **Production** (Steps 1 and 11): use the README's "Deploy a production
   application", building from a clean checkout of the exact commit, with a
   SHA-tagged image and `compose.yaml` pinned to that tag. The Caddy route
   stays as it is. Keep the previously deployed image. **Rollback** means
   pointing `compose.yaml` back at that tag and running `up -d`. After each
   deploy: the container is up with clean logs, a direct-origin `curl` gets 200
-  for `/snake/`, and one game is played in a browser.
-- **Existing-install device.** Preview and prod share the `snotalabs.com`
-  origin, and on most browsers that means sharing `localStorage` too. The
-  device that holds the long-lived prod install, together with its browser
-  profile, is never used for preview testing. Its stored values (the Best
-  shown, and the selected control type) are noted in Step 1 and checked
-  against in Step 11.
+  for `/snake/`, and a headless check passes.
+- **Devices.** Preview and prod share the `snotalabs.com` origin, so in a
+  given browser they share `localStorage`.
+  - **Existing-install device:** Nils' iPhone, which holds the long-lived prod
+    install. It is never used for preview testing. Right before each prod
+    deploy, **Nils** notes its stored values (the Best shown, and the selected
+    control type); they are compared right after.
+  - **Test devices** for preview (Step 9): the family's other iPhones, iPad,
+    Android phone and MacBook. On a device that also holds a prod install
+    worth keeping, use a separate browser profile, or remove the preview
+    install and its site data afterwards.
 
 ### Testing approach
 
@@ -1128,79 +1141,66 @@ looked identical, since `5e088d1..33e1eb8` changes only logic in `main.ts`.
 
 | Suite | Scope | Written in | Then |
 |---|---|---|---|
-| Characterization (jsdom, black-box) | The booted app, driven through the [boot contract](#module-interfaces): screen flow, HUD per mode and layout, input → in-game effect, persistence, input-mode detection and override, iOS note, rule outcomes visible in the DOM (points per food, level threshold, round end, draw, tally), and a snapshot of the booted markup | Step 2, passing on today's `main.ts` unmodified | Runs unchanged through Steps 3–8, apart from the deviation switches. Kept for good as the user-facing-behaviour suite |
+| Characterization (jsdom, black-box) | The booted app, driven through the [boot contract](#boot-contract): screen flow, HUD per mode and layout, input → in-game effect, persistence, input-mode detection and override, iOS note, rule outcomes visible in the DOM (points per food, level threshold, round end, draw, tally), and a snapshot of the booted markup | Step 2, passing on today's `main.ts` unmodified | Runs unchanged through Steps 3–8, apart from the deviation switches. Kept for good as the user-facing-behaviour suite |
 | Config sync | Static copies in `index.html` and `styles.css` that can't import `config.ts` must equal its values | Step 4 | Permanent |
-| Storage unit | Exact key names and value formats, the best-score guard (two-player can't change it), failure handling | Step 4 | Permanent |
-| Core unit | Every game rule listed under Automated verification, plus screen-flow transitions and that food never lands on a snake. Written from the Requirements, not from the new code | Step 5 | Permanent |
+| Storage unit | Exact key names and value formats, the best-score guard (two-player can't change it), failure handling at read and at write | Step 4 | Permanent |
+| Core unit | Every game rule listed under Automated verification except the best-score guard (Storage unit), plus turning relative to the last accepted direction, screen-flow transitions, and that food never lands on a snake. Written from the Requirements, not from the new code | Step 5 | Permanent |
 | Render unit | Draw commands: board only before the first round; food; one snake in single-player, two in two-player, each in its player colour; head distinct from body | Step 6 | Permanent |
-| `dom.ts` / `input.ts` unit | Only what the black-box suite reaches awkwardly, e.g. swipe threshold, turn relative to the last accepted turn, inert controls outside play | Steps 7–8 | Permanent |
+| `dom.ts` / `input.ts` unit | Only what the black-box suite reaches awkwardly, e.g. swipe threshold, inert controls outside play | Steps 7–8 | Permanent |
 
 Where CSS decides whether something is visible (panels, best tile, menu
 button, home link), the jsdom tests assert on the state attributes the CSS
 selects on. The CSS itself is covered by the visual check. Things that are not
 automated, by design: visual result, cross-engine behaviour, PWA install,
 offline and update, perceived speed, and real-server headers. Steps 3, 9 and
-11 check these by hand or with one-off scripts. Between steps, the step gate
-is the only check. Steps 6–8 also need a quick dev-server play of both modes
-in both layouts before the gate, because they touch what's drawn and shown,
+11 check these. Steps 5–8 also need a headless check of both modes in both
+layouts before the gate, because they touch state or what's drawn and shown,
 which nothing automated covers until Step 9.
 
-### Module interfaces
+### Boot contract
 
-**(a) Boot contract.** This is what the characterization harness relies on.
-It is exactly what today's `main.ts` already allows, with no new hook.
-Evaluating the entry module in a document that contains `#app` boots the
-app. While running, the app reads only the following inputs, all of which the
-harness stubs or controls:
+This is what the characterization harness relies on. It is exactly what
+today's `main.ts` already allows, with no new hook. Evaluating the entry
+module in a document that contains `#app` boots the app. While running, the
+app reads only the following inputs, all of which the harness stubs or
+controls:
 
-- `localStorage`: seeded, inspected, or made to throw.
-- `matchMedia`: controllable, and able to fire `change`.
-- `navigator` platform and standalone flags.
+- `localStorage`: seeded, inspected, or made to throw at read or at write.
+- `matchMedia`: answered per query (the hover/pointer query and
+  `(display-mode: standalone)`), and able to fire `change`.
+- `navigator`: platform, `userAgent`, `maxTouchPoints`, and the standalone
+  flag.
+- The URL: `location.search` set before boot; `history.replaceState`
+  observed.
 - `requestAnimationFrame` timestamps: a manual clock.
-- `Math.random`: scripted, so food lands where the test wants it.
+- `Math.random`: controlled so food lands on the cell the test wants,
+  whatever the number or order of draws. The draw sequence is not part of
+  the contract, so the core may place food differently.
 - `canvas.getContext("2d")`: a no-op sink. Draw output is not asserted here.
+- `Element.setPointerCapture` and pointer events, which jsdom lacks.
 
-Tests observe the app through the DOM: `data-screen`, `data-mode` and
-`data-input-mode`, HUD and overlay text, and `hidden`/`disabled`. Each test
-gets a fresh document and a fresh module instance. Steps 3–8 must keep this
-contract, so the suite can run unchanged.
-
-**(b) Core surface** (Steps 5–8):
-
-- **State** is one plain value. It holds mode, snakes, food, level, per-player
-  turn queues, match tally, screen (`start` / `menu` / `playing` / `gameOver`)
-  plus the screen paused from, and the round result.
-- **Transitions** are pure functions from state to new state: start game
-  (mode), next round, pause, resume, queue direction (player, direction),
-  turn (player, side), and tick. None of them mutates its input.
-- **Randomness** is injected. Anything that places food takes a
-  `() => number` source, and `main.ts` passes `Math.random`, so the boot
-  contract's control over randomness still works.
-- **Time.** The core has no clock and only exposes the step interval for the
-  current level. `main.ts` owns the `requestAnimationFrame` loop and the
-  timestamp of the last step. On pause it keeps the part of the interval
-  already elapsed, and on resume it restores it. This is the resume fix.
-- **Best score.** The core never reads or writes it. It reports mode and the
-  single-player score, and `main.ts` passes those to `storage.ts`, whose guard
-  decides (Design Overview, Persistence boundary). The previous best, which
-  the game-over result compares against, is passed in at round start.
+Tests observe the app through the DOM (`data-screen`, `data-mode` and
+`data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
+`localStorage`. Each test gets its own window, so no listener, animation
+frame or `<html>` attribute from an earlier app instance can reach it. Steps
+3–8 must keep this contract, so the suite can run unchanged.
 
 ### Step 1. Tooling, CI, repo protection, prod at `main`
 
 - [ ] Add Vitest (jsdom), Biome and the scripts for lint, format check,
       typecheck, test, build and audit. Exclude today's source files from
       Biome, and let the test run pass with no tests, both until Step 2. The
-      code being characterized stays byte-identical until then.
-- [ ] Audit triage. Today's advisories (high: `brace-expansion`, `fast-uri`,
-      `nanoid`, `postcss`, `source-map-js`) are all in build-time tooling
-      under `vite` and `vite-plugin-pwa`. Record each in a checked-in list of
-      accepted advisories with the reason it doesn't reach the browser. The
-      audit gate fails on anything not on that list. Fixing them by
-      refreshing the lockfile waits until Step 3, where the build output is
-      checked.
+      code being characterized stays byte-identical until then. Ignore
+      `.claude/` (subagent worktrees) in git, Biome and Vitest.
+- [ ] Audit triage of whatever `npm audit` reports at that point, at any
+      severity. Record each advisory that is in build-time tooling in a
+      checked-in list of accepted advisories, with the reason it doesn't
+      reach the browser. The audit gate fails on anything not on that list.
+      Fixing them by refreshing the lockfile waits until Step 3, where the
+      build output is checked.
 - [ ] One CI workflow on pull requests and on pushes to `main`. It runs every
       check above and gives one stable check name for branch protection to
-      require.
+      require. Let it run once on PR #2, so the check name exists to select.
 - [ ] **Nils:** make `snota-labs/snota-snake` public, then protect `main`:
       changes only through a PR, and the CI check required. Beforehand, scan
       the full git history for secrets, and accept that commit author names
@@ -1209,12 +1209,12 @@ contract, so the suite can run unchanged.
 - [ ] Deploy `main` (`33e1eb8`) to prod per [Deploy
       procedures](#deploy-procedures), keeping the `5e088d1` image. This
       ships PR #3's fixes on their own, separately from the rework.
-- [ ] On the existing-install device: the app updates without a prompt. Note
-      its stored values.
+- [ ] **Nils**, on the existing-install device: the app updates without a
+      prompt, and the stored values are unchanged.
 
 ### Step 2. Characterization tests against today's `main.ts`
 
-- [ ] Harness per the [boot contract](#module-interfaces).
+- [ ] Harness per the [boot contract](#boot-contract).
 - [ ] Cover everything in the Characterization row of [Testing
       approach](#testing-approach), working through Requirements →
       Functional, item by item, for each mode and each layout where they
@@ -1236,10 +1236,11 @@ contract, so the suite can run unchanged.
       that built it.
 - [ ] Nested paths under the app root, per Design Overview → Base path: any
       request that matches no file is redirected to the app root with a
-      relative redirect. The app never runs at a nested document URL. Serving
-      it in place would resolve the manifest's `start_url` and the service
-      worker's scope against the nested path, which is an identity hazard,
-      not just broken assets.
+      relative redirect, and the service worker's navigation fallback covers
+      only the root document. The app never runs at a nested document URL.
+      Serving it in place would resolve the manifest's `start_url` and the
+      service worker's scope against the nested path, which is an identity
+      hazard, not just broken assets.
 - [ ] `index.html` cache header (Design Overview, Entry-document caching).
 - [ ] Refresh the lockfile to clear the build-tool advisories, and prune the
       accepted list to match. If `vite-plugin-pwa` moves off 1.3.x, re-check
@@ -1248,52 +1249,61 @@ contract, so the suite can run unchanged.
       service-worker registration, icons, precache list). The generated
       `manifest.webmanifest` equals `main`'s field for field. This is the
       identity check, and `start_url` and `scope` must still be `"."`.
-- [ ] Docker image from a fresh clone, with nothing in front of it: the game
-      is playable. Headers are as `nginx.conf` defines (no-cache for
-      `index.html`, the manifest and the service worker; immutable for
-      `assets/` and `icons/`; the manifest content type). Root, unknown,
-      trailing-slash and nested paths all end at a working app.
+- [ ] Docker image from a fresh clone, with nothing in front of it. Headers
+      are as `nginx.conf` defines (no-cache for `index.html`, the manifest
+      and the service worker; immutable for `assets/` and `icons/`; the
+      manifest content type). Every redirect it sends, including nginx's own
+      directory redirects, has a relative `Location` with no leading `/`, so
+      it also lands right behind Caddy's prefix stripping. Headless check:
+      the game is playable, and root, unknown, trailing-slash and nested
+      paths all end at a working app at the root URL, both on a first load
+      and with the service worker active.
 - [ ] First preview deploy per [Deploy procedures](#deploy-procedures),
-      published without `--base`. Quick play on desktop.
+      published without `--base`. Headless check.
 
 ### Step 4. `config.ts` and `storage.ts`
 
 - [ ] `config.ts` holds the values the Design Overview's module table
-      assigns to it. `vite.config.ts` takes the manifest's name, colours and
-      icons from it. `start_url` and `scope` stay literals in
-      `vite.config.ts`, next to a comment naming the PWA identity constraint.
+      assigns to it, including the icon paths. `vite.config.ts` takes the
+      manifest's name, colours and icons, and `includeAssets`, from it.
+      `start_url` and `scope` stay literals in `vite.config.ts`, next to a
+      comment naming the PWA identity constraint.
 - [ ] Theme colour collapses to `#101318`, the manifest's value, which is
-      also the page background. Installed apps see no change, and only the
-      in-browser `<meta theme-color>` moves (from `#111827`). The generated
-      manifest is otherwise unchanged from Step 3.
+      also the page background. The `<meta theme-color>` moves from
+      `#111827`, which also changes the title or status bar colour of
+      Chromium-based installed apps. That is part of the accepted deviation.
+      The generated manifest is otherwise unchanged from Step 3.
 - [ ] Config sync test for the copies in `index.html` (title, app title,
-      description, theme colour) and `styles.css` (player colours, theme
-      colour). It starts as expected-failing on the theme colour and passes
-      once the colour collapse lands.
+      description, theme colour, icon links) and `styles.css` (the player
+      colour variables, their `-strong` variants and `rgba()` copies, and the
+      page background). The `#111827` values in gradients and `color-mix()`
+      are design colours, not the theme colour; they stay as they are and
+      are not synced. The test starts as expected-failing on the theme colour
+      and passes once the colour collapse lands.
 - [ ] `storage.ts` per Design Overview → Persistence boundary. Key names are
       built from the config prefix and come out exactly
       `snota-snake-best` / `snota-snake-input-mode`. Value formats and the
-      handling of invalid stored values stay as today. If storage fails, it
-      behaves as though nothing is stored and writes are skipped. Unit
-      tests.
-- [ ] `main.ts` uses both modules. Switch the storage-unavailable test to
+      handling of invalid stored values stay as today. If storage fails at
+      read, it behaves as though nothing is stored; a failed write is
+      skipped and play continues. Unit tests.
+- [ ] `main.ts` uses both modules. Switch the storage-failure test to
       passing.
 
 ### Step 5. Pure core: `game-logic.ts`
 
-- [ ] Build the core per the [core surface](#module-interfaces). `tick` is
-      rewritten as a function from state to new state (Design Overview
-      Cons). The tuning constants move with it.
+- [ ] Build the core per Design Overview → [Core surface](#core-surface).
+      `tick` is rewritten as a function from state to new state (Design
+      Overview Cons). The tuning constants move with it.
 - [ ] Core unit tests per [Testing approach](#testing-approach).
 - [ ] `main.ts` drives game state only through the core. Rendering and DOM
-      code stay inline for now.
+      code stay inline for now. Headless check.
 
 ### Step 6. `render.ts`
 
 - [ ] Split into a function that turns state into draw commands, with colours
       from `config.ts`, and a thin painter that reproduces today's look
       (gradient, grid, glow, rounded cells). Render unit tests.
-- [ ] Dev-server check against prod: same board appearance in both modes.
+- [ ] Headless check against prod: same board appearance in both modes.
 
 ### Step 7. `dom.ts`
 
@@ -1301,30 +1311,39 @@ contract, so the suite can run unchanged.
       home-link target, which now come from `config.ts`. Then add the node
       references, `updateHud`, and the screen and overlay toggles. The
       booted-markup snapshot from Step 2 must still match.
-- [ ] Unit tests where useful. Dev-server check of every screen in both
+- [ ] Unit tests where useful. Headless check of every screen in both
       layouts.
 
 ### Step 8. `input.ts` and thin `main.ts`
 
 - [ ] `input.ts` turns raw events into commands. The on-screen turn controls
-      become keyboard-operable: keyboard activation of a focused turn button
-      turns, and one pointer press still produces exactly one turn. Unit
-      tests.
+      become keyboard-operable: Enter and Space on a focused turn button
+      each produce one turn during play, despite the global key handling
+      (which today blocks Space's default action), and one pointer press
+      still produces exactly one turn. The tests send the keys themselves,
+      not just a click. Unit tests.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
-      ([core surface](#module-interfaces)). Remove leftover dead code.
+      ([Core surface](#core-surface)). Remove leftover dead code. Headless
+      check.
 - [ ] Switch the three Step 8 deviation tests to passing.
 - [ ] Whole-branch review by a fresh read-only subagent against Requirements
-      and the Design Overview, looping until it reports only nits. Acceptance
-      then runs on the code that will merge. Any later code change re-runs
-      the checks it affects.
+      and the Design Overview, looping until it reports only nits. It also
+      explicitly confirms the requirements no test or check covers: no
+      user-supplied content is rendered, every single-source-of-truth value
+      has one home, correctness doesn't depend on another repository's
+      configuration, and each Non-Goal still holds. Acceptance then runs on
+      the code that will merge. Any later code change re-runs the checks it
+      affects.
 
 ### Step 9. Acceptance
 
 - [ ] Preview deploy of the reviewed head.
-- [ ] Re-run Step 3's Docker image checks on the final image.
-- [ ] **Nils, preview next to prod.** Throughout, keep the existing-install
-      device off preview.
+- [ ] Re-run Step 3's build-output and Docker image checks on the final
+      build and image.
+- [ ] **Nils, preview next to prod**, on the test devices (Deploy
+      procedures → Devices). The iPhone with the prod install stays off
+      preview.
   - [ ] Visual result. Placement, spacing and alignment match prod for
         start, single-player, two-player, pause, and game over (both modes),
         in both layouts, on a phone in portrait, a tablet and a desktop. Phone
@@ -1337,28 +1356,32 @@ contract, so the suite can run unchanged.
         play both modes in the device's natural layout and switch layout
         manually. Speed and input responsiveness feel like prod.
   - [ ] Accessibility: a keyboard-only pass through every screen, including
-        the turn controls. Focus is always visible. Accessible names make
-        sense in the browser's accessibility tree.
+        the turn controls with both Enter and Space. Focus is always
+        visible. Accessible names make sense in the browser's accessibility
+        tree.
   - [ ] Deviations as specified: keyboard turns, `?players=` kept in the
         URL, resume without a jump, one theme colour.
   - [ ] PWA on preview. Install it on Android and on iOS. It runs offline once
-        cached. Publish another preview build, and confirm it applies
-        without a prompt. The iOS install note appears in Safari and not in
-        the installed app.
+        cached. A nested path opened with the app cached ends at a working
+        app at the root URL. Publish another preview build that visibly
+        differs (a marker on a throwaway commit that is not merged), confirm
+        it applies without a prompt, then republish the reviewed head. The
+        iOS install note appears in Safari and not in the installed app.
 - [ ] Fix whatever comes up on the branch, each fix with a test where one can
       express it. Re-run the affected checks.
 
 ### Step 10. Requirements traceability, review, merge
 
 - [ ] Traceability matrix in PR #2's description. Each item under
-      Requirements and its Constraints gets its evidence: a named test, a
-      Step 3 or 9 check, or *pending prod* (PWA identity, data preserved,
-      update without prompt on the existing install, headers through Caddy).
+      Requirements, its Constraints and its Non-Goals gets its evidence: a
+      named test, a Step 3 or 9 check, a finding of the Step 8 whole-branch
+      review, or *pending prod* (PWA identity, data preserved, update without
+      prompt on the existing install, headers through Caddy and Cloudflare).
       Any item without evidence goes back to the step that owns it.
 - [ ] Audit: every remaining accepted advisory has its reason, and none
       reaches the browser.
-- [ ] Nils reviews PR #2 and gives an explicit LGTM. Merge with CI green, as
-      branch protection requires. CI then passes on `main`.
+- [ ] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
+      as branch protection requires. CI then passes on `main`.
 
 ### Step 11. Production deploy and post-deploy verification
 
@@ -1366,11 +1389,14 @@ contract, so the suite can run unchanged.
       procedures](#deploy-procedures), keeping the `33e1eb8` image.
 - [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header checks
       pass, and a nested path under `/snake/` redirects to `/snake/`.
-- [ ] On the existing-install device:
+- [ ] **Nils**, through Cloudflare in a desktop browser's devtools:
+      `index.html`, `sw.js` and the manifest arrive with the no-cache headers,
+      not served stale from Cloudflare's cache.
+- [ ] **Nils**, on the existing-install device:
   - [ ] the update applies without a prompt (it may take a relaunch);
   - [ ] it is still the same installed app: same home-screen entry, launches
         standalone, no second install offered;
-  - [ ] the stored values match those noted in Step 1;
+  - [ ] the stored values match those noted right before this deploy;
   - [ ] offline launch works.
 - [ ] Fill in the *pending prod* rows of the matrix.
 - [ ] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
@@ -1378,12 +1404,12 @@ contract, so the suite can run unchanged.
 
 ### Step 12. Final reconciliation
 
-- [ ] Bring `DESIGN.md` in line with what was built: module table, module
-      interfaces, testing strategy, CI and serving. Every box in this plan is
-      ticked.
+- [ ] Bring `DESIGN.md` in line with what was built: module table, core
+      surface, boot contract, testing strategy, CI and serving. Every box in
+      this plan is ticked.
 - [ ] README: how to run the checks.
 - [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
       preview `--base` step for snake. Do it in that repo's own PR.
-- [ ] Delete `WA.md` and the pointer to it at the top of this file.
-      Docs-only PR, then Nils' LGTM, then merge.
+- [ ] Delete `WA.md`, the pointer to it at the top of this file, and any
+      other mention of it. Docs-only PR, then **Nils**' LGTM, then merge.
