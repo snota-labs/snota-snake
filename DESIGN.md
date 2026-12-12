@@ -359,7 +359,7 @@ class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchite
 | `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
 | `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
 | `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
-| `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/colors/icons, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
+| `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/colors/icons, the icon paths `index.html` links to, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
 | `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
 
 ### State & render flow
@@ -433,8 +433,30 @@ in plain Vitest, with no browser or real canvas.
 needed.
 **Rejected alternatives:** testing state only (proxy, doesn't cover
 draw-derivation bugs), Playwright browser tests (disproportionate,
-overlaps with required manual screenshots) — see
+overlaps with the manual visual check) — see
 [§3](#axis-3-testing-stack).
+
+### Core surface
+
+The shape of the pure core, which the shell modules are built against:
+
+- **State** is one plain value. It holds mode, snakes, food, level, per-player
+  turn queues, match tally, screen (`start` / `menu` / `playing` / `gameOver`)
+  plus the screen paused from, and the round result.
+- **Transitions** are pure functions from state to new state: start game
+  (mode), next round, pause, resume, queue direction (player, direction),
+  turn (player, side, relative to the last accepted direction), and tick.
+  None of them mutates its input.
+- **Randomness** is injected. Anything that places food takes a
+  `() => number` source, and `main.ts` passes `Math.random`.
+- **Time.** The core has no clock and only exposes the step interval for the
+  current level. `main.ts` owns the `requestAnimationFrame` loop and the
+  timestamp of the last step. On pause it keeps the part of the interval
+  already elapsed, and on resume it restores it. This is the resume fix.
+- **Best score.** The core never reads or writes it. It reports mode and the
+  single-player score, and `main.ts` passes those to `storage.ts`, whose guard
+  decides (Persistence boundary, below). The previous best, which the
+  game-over result compares against, is passed in at round start.
 
 ### Testing strategy
 
@@ -445,7 +467,7 @@ overlaps with required manual screenshots) — see
 | Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
 | Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against the booted app (black-box), plus `dom.ts`/`input.ts` directly | Vitest + jsdom |
 | Static copies of `config.ts` values in `index.html`/`styles.css` | Sync test comparing them | Vitest |
-| Visual layout (spacing, alignment, mobile/tablet polish) | Manual before/after screenshot comparison (per Requirements) | Manual |
+| Visual layout (spacing, alignment, mobile/tablet polish) | Manual side-by-side comparison against prod | Manual |
 | Cross-engine compatibility | One-time manual spot-check per rendering engine (Chrome for Blink, Safari for WebKit, Firefox for Gecko — Edge shares Blink with Chrome, so isn't separately checked), each on one desktop and one mobile device, before shipping | Manual |
 
 No test runner touches a real browser or canvas — everything above is
@@ -466,7 +488,9 @@ duplicate `main.ts`'s `snakePaint` literals (`#e11d48`/`#2563eb`) — canvas
 code should import those colors from `config.ts` instead of hardcoding
 them. **Con:** `index.html`'s own static `<meta>`/`<title>` tags (and
 `styles.css`'s player-colour properties) can't `import` a TS module, so
-they stay as copies kept honest by a sync test in the regular suite,
+they stay as copies kept honest by a sync test in the regular suite (this
+includes `index.html`'s icon links, since iOS uses the apple-touch-icon as
+the home-screen icon),
 not new build machinery.
 `config.ts` supplies the PWA manifest fields it owns (name, colors,
 icons), but deliberately leaves `start_url` and `scope` untouched at
@@ -493,7 +517,12 @@ registration resolving there too, giving that copy a different installed
 identity. Today's absolute base doesn't have this problem, so it would be
 a regression: `nginx.conf` instead answers any request matching no file
 with a relative redirect to the app root, so the app only ever runs at
-its root document URL. Rejected: a hardcoded literal (today's shape), an environment-sourced
+its root document URL. The redirect only works if the request reaches
+nginx. Once a service worker controls the app's scope, it answers
+navigations itself, so its navigation fallback is limited to the app's root
+document. Any other navigation goes to the network and gets the redirect.
+The cost is that a nested URL doesn't load while offline, and the game has
+no nested URLs in real use. Rejected: a hardcoded literal (today's shape), an environment-sourced
 build-time value, runtime path detection — see
 [§8](#axis-8-base-path-determination).
 
@@ -504,7 +533,7 @@ get, so a browser with no service worker active yet (or ever) always
 revalidates against the server rather than relying on unspecified
 browser-heuristic freshness rules. This is complementary to, not a
 replacement for, the PWA's existing `autoUpdate`/`navigateFallback` flow
-(unchanged, already in place), which is the primary mechanism behind a
+(already in place; the fallback is only narrowed, per Base path), which is the primary mechanism behind a
 new deployment applying without prompting a returning, already-cached
 user. Rejected: relying on nginx/browser defaults (today's shape),
 versioned atomically-swapped deploy directories — see
@@ -642,7 +671,7 @@ not implement canvas 2D drawing.
   else).
   *Why discarded:* real fidelity, but a second test runner and heavier
   CI is disproportionate to the "not enterprise-grade" bar, and overlaps
-  with the manual visual-result check the Requirements already mandate.
+  with the manual visual check the Visual result requirement already needs.
   A plausible future addition if a real gap surfaces later — not needed
   to satisfy the Automated verification requirement now.
 - **node-canvas/Cairo polyfill for jsdom, mocking `CanvasRenderingContext2D`
