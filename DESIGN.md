@@ -1146,8 +1146,8 @@ on it.
   deploy, rollback included, first: **Nils** (or Zoidberg, which holds a
   zone token) purges Cloudflare's whole cache for the zone (the site is
   small, and a single-URL purge would miss `sw.js`, the manifest and
-  icons). Preview needs no purge: Caddy sends `no-store` on the preview
-  host (`no-store, no-cache`), so Cloudflare doesn't cache it. Then: the container is up with clean logs, a direct-origin `curl` gets
+  icons). Preview needs no purge: Caddy sends `no-store, no-cache` on the
+  preview host, so Cloudflare doesn't cache it. Then: the container is up with clean logs, a direct-origin `curl` gets
   200 for `/snake/`, and a headless check passes.
 - **Devices.** Preview is its own origin, so it shares no stored data or
   service worker with prod, and any device can be used for it.
