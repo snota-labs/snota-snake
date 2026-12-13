@@ -1285,19 +1285,31 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 2. Characterization tests against today's `main.ts`
 
-- [ ] Harness per the [boot contract](#boot-contract).
-- [ ] Cover everything in the Characterization row of [Testing
+- [x] Harness per the [boot contract](#boot-contract).
+- [x] Cover everything in the Characterization row of [Testing
       approach](#testing-approach), working through Requirements →
       Functional, item by item, for each mode and each layout where they
       differ. Observe in-game effects through outcomes the DOM shows (score,
       level, round end, result text), with food placed via the randomness
       control.
-- [ ] Write the five Step 2 deviations from the [Conventions
+- [x] Write the five Step 2 deviations from the [Conventions
       table](#conventions) as expected-failing tests, and check that they do
       fail on today's code.
-- [ ] Confirm the whole suite passes on `33e1eb8`'s `main.ts`, unmodified.
-- [ ] Then bring every file under Biome (format and lint fixes). This is the
+- [x] Confirm the whole suite passes on `33e1eb8`'s `main.ts`, unmodified.
+- [x] Then bring every file under Biome (format and lint fixes). This is the
       first source change, and the suite stays green across it.
+
+      *Done: `test/` (harness, four characterization files, deviations).
+      194 tests: 168 pass, 26 expected-fail (`test/app-deviations.test.ts`,
+      each commented with the step that switches it). Three fresh review
+      rounds; mutation runs showed 28 of 30 rule mutations caught (the two
+      survivors are unobservable in play). Biome: formatting plus three
+      `forEach`→`for…of` in `main.ts`, built CSS byte-identical; lint fails
+      on warnings. `index.html` is linted but not formatted (Biome's HTML
+      formatter is off by default). Findings that shaped later steps: a
+      non-numeric stored best shows "NaN" forever (pinned as today's
+      behaviour); a head swap is a draw; any resume fix must drop a pending
+      re-base when a new round starts.*
 
 ### Step 3. Build and serving
 
