@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { backgroundColor, branding, icons, themeColor } from "./src/config";
 
 export default defineConfig({
   // Relative base: the same build works at any URL prefix (prod /snake/,
@@ -8,38 +9,23 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icons/icon.svg", "icons/apple-touch-icon.png"],
+      includeAssets: [icons.favicon, icons.appleTouchIcon],
       manifest: {
-        name: "Snota Snake",
-        short_name: "Snake",
-        description: "A fast one- or two-player Snake game.",
+        name: branding.appName,
+        short_name: branding.shortName,
+        description: branding.description,
+        // PWA identity (DESIGN.md → Constraints → PWA identity): installed
+        // identity derives from start_url resolved against the manifest's
+        // URL. Changing these orphans existing installs, so they stay
+        // literals here rather than in config.ts.
         start_url: ".",
         scope: ".",
         display: "standalone",
         orientation: "any",
-        background_color: "#101318",
-        theme_color: "#101318",
+        background_color: backgroundColor,
+        theme_color: themeColor,
         categories: ["games"],
-        icons: [
-          {
-            src: "icons/pwa-192x192.png",
-            sizes: "192x192",
-            type: "image/png",
-            purpose: "any",
-          },
-          {
-            src: "icons/pwa-512x512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "any",
-          },
-          {
-            src: "icons/maskable-512x512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
+        icons: icons.manifest,
       },
       workbox: {
         cleanupOutdatedCaches: true,
