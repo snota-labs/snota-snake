@@ -90,8 +90,8 @@ describe("deviation: storage unavailable or refusing writes", () => {
 
 describe("deviation: on-screen turn controls operable from the keyboard", () => {
   for (const [name, key] of KEYS) {
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name} on a focused turn control gives exactly one turn during play`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name} on a focused turn control gives exactly one turn during play`, () => {
       // One left turn from heading right reaches (5,12) in two steps; none
       // goes straight on, and two would turn again at (5,13) towards (4,13).
       const app = startOnePlayer({ keyboardDevice: false }, { x: 5, y: 12 });

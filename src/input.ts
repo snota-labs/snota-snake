@@ -49,13 +49,17 @@ const wasdKeys: Record<string, Direction> = {
 
 /**
  * What a keydown means. `null`: not ours, leave the default alone. Otherwise
- * the default is prevented and `command`, if any, is sent.
+ * the default is prevented and `command`, if any, is sent. Enter and Space on
+ * a focused control are the control's own: its native activation clicks it,
+ * so the screen's shortcut doesn't also fire.
  */
 export function keyAction(
   key: string,
   context: InputContext,
+  onFocusedControl = false,
 ): { command?: Command } | null {
   const { screen, mode } = context;
+  if ((key === "Enter" || key === " ") && onFocusedControl) return null;
   if (key === "Escape") {
     return screen === "playing" || screen === "gameOver"
       ? { command: { kind: "pause" } }
@@ -118,7 +122,13 @@ export function bindInput(
   const win = nodes.canvas.ownerDocument.defaultView!;
 
   win.addEventListener("keydown", (event) => {
-    const action = keyAction(event.key, context());
+    const doc = nodes.canvas.ownerDocument;
+    const target = event.target;
+    const onFocusedControl =
+      target instanceof win.Element &&
+      target !== doc.body &&
+      target !== doc.documentElement;
+    const action = keyAction(event.key, context(), onFocusedControl);
     if (!action) return;
     event.preventDefault();
     if (action.command) send(action.command);
@@ -170,6 +180,12 @@ export function bindInput(
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       send(command);
+    });
+    // Enter or Space on a focused turn control: native activation clicks it
+    // with detail 0. A pointer press's own click (detail >= 1) is skipped, as
+    // pointerdown already turned.
+    button.addEventListener("click", (event) => {
+      if (event.detail === 0) send(command);
     });
   }
 }
