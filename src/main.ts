@@ -18,7 +18,6 @@ let detectedInputMode = detectInputPresentation(window, (mode) => {
   applyInputMode();
 });
 
-stripModeQuery();
 applyInputMode();
 let state: core.GameState = core.initialState(Math.random);
 let best = getBest();
@@ -117,19 +116,6 @@ function continueGame() {
   lastTick = 0;
   dom.setOverlayVisible(state.screen === "gameOver");
   dom.updateHud(state, best);
-}
-
-function stripModeQuery() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.has("players")) {
-    params.delete("players");
-    const nextSearch = params.toString();
-    window.history.replaceState(
-      {},
-      document.title,
-      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`,
-    );
-  }
 }
 
 function applyInputMode() {

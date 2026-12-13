@@ -262,8 +262,8 @@ describe("deviation: a focused control gets Enter/Space, and the key acts once",
 });
 
 describe("deviation: ?players= is no longer stripped", () => {
-  // Switches to passing in Step 8 (input.ts and thin main.ts).
-  it.fails("leaves ?players= and the rest of the URL in the address bar", () => {
+  // Switched to passing in Step 8 (input.ts and thin main.ts).
+  it("leaves ?players= and the rest of the URL in the address bar", () => {
     const app = bootApp({ search: "?players=2&ref=home#top" });
     expect(app.window.location.href).toBe(
       "https://snotalabs.com/snake/?players=2&ref=home#top",
