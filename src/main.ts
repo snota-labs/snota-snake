@@ -1,4 +1,12 @@
 import "./styles.css";
+import { branding, foodColor, playerColors } from "./config";
+import {
+  getBest,
+  getInputMode,
+  type InputMode,
+  setBestIfHigher,
+  setInputMode,
+} from "./storage";
 
 type Direction = "up" | "down" | "left" | "right";
 type TurnSide = "left" | "right";
@@ -55,14 +63,9 @@ const opposite: Record<Direction, Direction> = {
   right: "left",
 };
 
-const snakePaint = [
-  { body: "#e11d48", head: "#fecdd3", glow: "#f4728b", headGlow: "#ffffff" },
-  { body: "#2563eb", head: "#bfdbfe", glow: "#60a5fa", headGlow: "#ffffff" },
-];
-
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
   <main class="shell" data-mode="one" data-screen="start">
-    <a class="home-link" href="/">Snota Snake</a>
+    <a class="home-link" href="${branding.homeHref}">${branding.title}</a>
 
     <section class="start-screen" aria-label="Choose game mode">
       <div class="input-mode-toggle" role="group" aria-label="Control type">
@@ -70,7 +73,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
         <button type="button" data-input-choice="keyboard">Desktop/laptop</button>
       </div>
       <div class="start-card">
-        <h1>Snota Snake</h1>
+        <h1>${branding.title}</h1>
         <div class="start-actions">
           <button class="start-button continue-button" type="button">Continue</button>
           <button class="start-button" data-start-mode="one" type="button">1 player</button>
@@ -177,8 +180,7 @@ const inputModeButtons = [
 const keyboardInputQuery = window.matchMedia(
   "(hover: hover) and (pointer: fine)",
 );
-type InputMode = "touch" | "keyboard";
-let inputModeOverride = readInputModeOverride();
+let inputModeOverride = getInputMode();
 
 stripModeQuery();
 applyInputMode();
@@ -188,7 +190,7 @@ let twoPlayer = false;
 let snakes = cloneStartSnakes();
 let food = placeFood();
 let level = 1;
-let best = Number(localStorage.getItem("snota-snake-best") ?? 0);
+let best = getBest();
 let bestAtRoundStart = best;
 let matchWins: [number, number] = [0, 0];
 let gameOver = false;
@@ -302,7 +304,7 @@ startButtons.forEach((button) => {
 inputModeButtons.forEach((button) => {
   button.addEventListener("click", () => {
     inputModeOverride = button.dataset.inputChoice as InputMode;
-    localStorage.setItem("snota-snake-input-mode", inputModeOverride);
+    setInputMode(inputModeOverride);
     applyInputMode();
   });
 });
@@ -406,10 +408,10 @@ function tick() {
 
   if (ateFood) {
     level = currentLevel();
-    if (!twoPlayer && snakes[0].score > best) {
-      best = snakes[0].score;
-      localStorage.setItem("snota-snake-best", String(best));
-    }
+    best = setBestIfHigher(snakes[0].score, {
+      mode: twoPlayer ? "two" : "one",
+      best,
+    });
     food = placeFood();
   }
 
@@ -445,15 +447,15 @@ function draw() {
 
   if (!hasStartedRound) return;
 
-  drawCell(food, cellSize, "#22c55e", "#86efac");
+  drawCell(food, cellSize, foodColor.fill, foodColor.glow);
 
   getActiveSnakes().forEach((snake, player) => {
     snake.body.forEach((cell, index) => {
-      const paint = snakePaint[player];
+      const paint = playerColors[player];
       drawCell(
         cell,
         cellSize,
-        index === 0 ? paint.head : paint.body,
+        index === 0 ? paint.head : paint.color,
         index === 0 ? paint.headGlow : paint.glow,
       );
     });
@@ -686,11 +688,6 @@ function applyInputMode() {
       String(button.dataset.inputChoice === inputMode),
     );
   });
-}
-
-function readInputModeOverride(): InputMode | null {
-  const savedMode = localStorage.getItem("snota-snake-input-mode");
-  return savedMode === "touch" || savedMode === "keyboard" ? savedMode : null;
 }
 
 function shouldShowIosInstallNote() {

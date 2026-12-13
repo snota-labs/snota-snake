@@ -48,8 +48,8 @@ function expectRoundStartedOnce(app: App) {
 }
 
 describe("deviation: storage unavailable or refusing writes", () => {
-  // Switches to passing in Step 4 (config.ts and storage.ts).
-  it.fails("boots and plays when localStorage is unavailable", () => {
+  // Switched to passing in Step 4 (config.ts and storage.ts).
+  it("boots and plays when localStorage is unavailable", () => {
     const app = bootApp({
       storageFailure: { unavailable: true },
       allowErrors: true,
@@ -58,21 +58,21 @@ describe("deviation: storage unavailable or refusing writes", () => {
     playsTwoMeals(app);
   });
 
-  // Switches to passing in Step 4 (config.ts and storage.ts).
-  it.fails("boots and plays when localStorage reads throw", () => {
+  // Switched to passing in Step 4 (config.ts and storage.ts).
+  it("boots and plays when localStorage reads throw", () => {
     const app = bootApp({ storageFailure: { read: true }, allowErrors: true });
     expect(app.errors).toEqual([]);
     playsTwoMeals(app);
   });
 
-  // Switches to passing in Step 4 (config.ts and storage.ts).
-  it.fails("keeps playing when the best-score write is refused mid-game", () => {
+  // Switched to passing in Step 4 (config.ts and storage.ts).
+  it("keeps playing when the best-score write is refused mid-game", () => {
     const app = bootApp({ storageFailure: { write: true }, allowErrors: true });
     playsTwoMeals(app);
   });
 
-  // Switches to passing in Step 4 (config.ts and storage.ts).
-  it.fails("applies a layout choice when storage refuses to store it", () => {
+  // Switched to passing in Step 4 (config.ts and storage.ts).
+  it("applies a layout choice when storage refuses to store it", () => {
     const app = bootApp({
       keyboardDevice: false,
       storageFailure: { write: true },
