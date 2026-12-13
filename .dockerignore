@@ -4,3 +4,4 @@ dist
 .claude
 .github
 *.log
+.DS_Store

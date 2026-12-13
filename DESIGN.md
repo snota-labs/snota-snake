@@ -534,7 +534,9 @@ redirects carry an absolute path, which breaks behind a prefix-stripping
 proxy. The service worker likewise has no navigation fallback. Its
 precache serves the root document, matched with query parameters ignored,
 so the root URL, `?players=` included, loads offline, and no navigation
-other than to the app's own files is answered from cache. The service-worker
+other than to the app's own files is answered from cache (the precache
+also answers `index`, which names the root document, as Requirements
+allow). The service-worker
 plugin turns a navigation fallback on by default, so it is switched off
 explicitly. Rejected: a hardcoded literal (today's shape), an environment-sourced
 build-time value, runtime path detection — see
