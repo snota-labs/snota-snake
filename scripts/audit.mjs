@@ -28,8 +28,9 @@ const found = new Map();
 for (const vuln of Object.values(report.vulnerabilities ?? {})) {
   for (const via of vuln.via) {
     if (typeof via !== "object") continue;
-    const id = via.url?.split("/").pop();
-    if (!id) continue;
+    // Every advisory must be identifiable; an unidentifiable one fails the gate.
+    const id =
+      via.url?.split("/").pop() || `unidentified:${via.source ?? via.name}`;
     const entry = found.get(id) ?? {
       title: via.title,
       severity: via.severity,
@@ -42,7 +43,7 @@ for (const vuln of Object.values(report.vulnerabilities ?? {})) {
 
 let failed = false;
 for (const [id, { title, severity, packages }] of found) {
-  if (accepted[id]?.trim()) continue;
+  if (typeof accepted[id] === "string" && accepted[id].trim()) continue;
   failed = true;
   console.error(
     `NOT ACCEPTED ${id} [${severity}] ${title} (${[...packages].join(", ")})`,
