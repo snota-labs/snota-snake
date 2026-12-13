@@ -1248,12 +1248,17 @@ instance can reach it. Steps
       check above and gives one stable check name for branch protection to
       require. Let it run once on PR #2, so the check name exists to select.
       *Done: `.github/workflows/ci.yml`, check name `check`, green on PR #2.*
-- [ ] **Nils:** make `snota-labs/snota-snake` public, then protect `main`:
+- [x] **Nils:** make `snota-labs/snota-snake` public, then protect `main`:
       changes only through a PR, and the CI check required, with no bypass
       for administrators. Beforehand, scan
       the full git history for secrets, and accept that commit author names
       and emails become public. Making the repo public can't be undone in
       practice, because anything published may already be cached or copied.
+      *Done 2026-12-13: gitleaks over all 93 commits found nothing. Ruleset
+      "Protect main" (id 29421949) on the default branch: PR required (0
+      approvals), required check `check`, deletions and force pushes
+      blocked, empty bypass list. To recover from a stuck state, disable the
+      ruleset temporarily rather than adding a bypass.*
 - [ ] Deploy `main` (`33e1eb8`) to prod per [Deploy
       procedures](#deploy-procedures), keeping the `5e088d1` image. This
       ships PR #3's fixes on their own, separately from the rework.
