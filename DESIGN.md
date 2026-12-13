@@ -186,9 +186,11 @@ remembering anything (today the app fails to start).
   repository.
 - A new deployment reaches users promptly rather than being pinned by stale
   caching, while unchanged large assets are not re-fetched.
-- Any URL under the app's path loads the app.
+- The app's own URL loads the app, with or without a query string. Any
+  other URL under the app's path gets a plain "not found", never a page
+  that only partly works.
 - Whatever the serving environment must do to make prompt deployment, cache
-  reuse, and any-URL loading true is defined within this repo.
+  reuse, and root-URL loading true is defined within this repo.
 - A clone of the repo on another machine builds and runs a playable game
   without access to any other repository or to snotalabs infrastructure.
 
@@ -359,7 +361,7 @@ class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchite
 | `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
 | `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
 | `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
-| `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/colors/icons, the icon paths `index.html` links to, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
+| `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/short name/description/colors/icons, the icon paths `index.html` links to, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
 | `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
 
 ### State & render flow
@@ -462,7 +464,7 @@ The shape of the pure core, which the shell modules are built against:
 
 | What | How | Tool |
 |---|---|---|
-| Game rules (movement, collision, scoring, leveling, the input-queue-drop and best-score-overwrite bug fixes) | Unit tests on `game-logic.ts` | Vitest |
+| Game rules (movement, collision, scoring, leveling, the input-queue-drop bug fix) | Unit tests on `game-logic.ts` | Vitest |
 | "What would be drawn" (canvas-driven in-game effect) | Unit tests on `render.ts`'s `computeDrawCommands` | Vitest |
 | Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
 | Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against the booted app (black-box), plus `dom.ts`/`input.ts` directly | Vitest + jsdom |
@@ -508,32 +510,29 @@ are all relative and the same build works unmodified at any URL prefix —
 production, a differently-pathed preview deployment, or a bare `docker
 run` with nothing in front of it — rather than needing a value
 centralized anywhere; there is no base-path value for `config.ts` or
-anything else to own. Accepted gap: `nginx.conf`'s SPA-fallback rewrite
-keeps the browser's address bar at whatever path was requested, so a
-request nested more than one segment (or with a trailing slash) under
-the app's root would get back relative asset references that resolve
-against the wrong depth — and, worse, a manifest link and service-worker
-registration resolving there too, giving that copy a different installed
-identity. Today's absolute base doesn't have this problem, so it would be
-a regression: `nginx.conf` instead answers any request matching no file
-with a relative redirect to the app root, so the app only ever runs at
-its root document URL. The redirect only works if the request reaches
-nginx. Once a service worker controls the app's scope, it answers
-navigations itself, so its navigation fallback is limited to the app's root
-document. Any other navigation goes to the network and gets the redirect.
-The cost is that a nested URL doesn't load while offline, and the game has
-no nested URLs in real use. Rejected: a hardcoded literal (today's shape), an environment-sourced
+anything else to own. Relative references only resolve correctly from
+the app's root document, so the app only ever runs there. `nginx.conf`
+serves `index.html` for the root URL (with or without a query string) and
+answers any other path that matches no file with a plain 404: no SPA
+fallback, and no redirects at all. A redirect to the root would need a
+different relative target per path depth, and nginx's own directory
+redirects carry an absolute path, which breaks behind a prefix-stripping
+proxy. The service worker likewise has no navigation fallback. Its
+precache serves the root document, matched with query parameters ignored,
+so the root URL, `?players=` included, loads offline, and no other
+navigation is answered from cache. Rejected: a hardcoded literal (today's shape), an environment-sourced
 build-time value, runtime path detection — see
 [§8](#axis-8-base-path-determination).
 
 **Entry-document caching.** `nginx.conf` gains an explicit
-`Cache-Control: no-cache`/`must-revalidate` header on `index.html`,
+`Cache-Control: no-cache`/`must-revalidate` header on `index.html` and on
+`/icons/` (whose file names are not content-hashed),
 matching the treatment its manifest and service-worker files already
 get, so a browser with no service worker active yet (or ever) always
 revalidates against the server rather than relying on unspecified
 browser-heuristic freshness rules. This is complementary to, not a
-replacement for, the PWA's existing `autoUpdate`/`navigateFallback` flow
-(already in place; the fallback is only narrowed, per Base path), which is the primary mechanism behind a
+replacement for, the PWA's existing `autoUpdate` flow, with the root
+document served from the precache (per Base path), which is the primary mechanism behind a
 new deployment applying without prompting a returning, already-cached
 user. Rejected: relying on nginx/browser defaults (today's shape),
 versioned atomically-swapped deploy directories — see
@@ -843,19 +842,14 @@ blank app.
   the app's root, breaking asset loading (a request for `/snake/foo`,
   with no trailing slash and only one segment, happens to still resolve
   correctly, since relative-URL resolution drops everything after the
-  last `/` in the base). The current app has no such nested URLs in real
-  use, but the Self-containment requirement's "any URL under the app's
-  path loads the app" doesn't carve out nested paths,
-  so this is a real interaction between this option and the existing
-  server fallback to verify or account for, not one this option resolves
-  by itself.
+  last `/` in the base). So this option needs the app served only at its
+  root URL, with no catch-all fallback (Design Overview → Base path).
   *Why chosen:* the only option that satisfies the Maintainability
   anti-requirement by construction rather than by discipline, and the
   only one that passes the Self-containment clone-and-run test without
   depending on an external proxy's stripping behavior lining up with a
-  baked-in value. Its remaining nested-path gap is a narrow, currently
-  unused corner (the game has no nested URLs in real use) and is a
-  server-fallback detail to account for separately — not a reason to
+  baked-in value. Its nested-path interaction is handled by serving only
+  the root document (Design Overview → Base path) — not a reason to
   keep a build-time path value both Requirements already rule out.
 - **Runtime path detection** (app reads its own mount path at runtime,
   e.g. from `document.baseURI` or a `<base>` tag, to construct resource
@@ -937,13 +931,14 @@ How `index.html` itself is cached, given the Self-containment
 requirement that "a new deployment reaches users promptly... while
 unchanged large assets are not re-fetched." Ground truth: `nginx.conf`
 already sets `Cache-Control: no-cache` on the manifest and service-worker
-files, and long-lived `immutable` caching on hashed `/assets/` and
-`/icons/` files, but the catch-all `location /` block that ultimately
+files, and long-lived `immutable` caching on `/assets/` (content-hashed)
+and `/icons/` (not hashed, so a changed icon stays stale for up to a
+year), but the catch-all `location /` block that ultimately
 serves `index.html` sets no explicit header at all, leaving its caching
 behavior to nginx's and browsers' defaults.
 
 For a visitor with an already-installed/cached service worker, `vite.config.ts`'s
-`registerType: "autoUpdate"` and `navigateFallback: "index.html"` mean the
+`registerType: "autoUpdate"` means the
 generated service worker precaches and serves `index.html` from its own
 cache and updates it in the background on the next visit — that flow, not
 HTTP cache-control, is the primary mechanism behind the Installability
@@ -954,7 +949,7 @@ service worker is active (or if it's ever unavailable) — a narrower,
 complementary case, which is what the options below actually compare.
 
 - **Chosen: add an explicit `no-cache`/`must-revalidate` header on
-  `index.html`**, matching the pattern already used for the manifest and
+  `index.html`, and use it on `/icons/` instead of `immutable`**, matching the pattern already used for the manifest and
   service worker.
   **Pros:** guarantees every load revalidates against the server before
   using a cached copy, directly satisfying "reaches users promptly";
@@ -1094,12 +1089,17 @@ how each step is checked, and the test harness's contract with the app.
   | `?players=` no longer stripped | Step 2 | Step 8 |
   | Resume doesn't advance a step | Step 2 | Step 8 |
 
+  If a deviation fix changes markup, the booted-markup snapshot is updated
+  in the same switch, and only for that change.
+
 - **Earlier sections.** If a step shows that Requirements or the Design
   Overview is wrong, fix that section in the same branch before continuing,
   and propagate the fix forward. Don't build around the error.
-- **New audit advisories.** One published mid-plan is handled in the step
-  where it turns CI red: fixed, or added to the accepted list with its
-  reason if it doesn't reach the browser.
+- **Audit advisories.** An advisory is accepted only with a recorded reason
+  it doesn't reach the browser. One that can't be shown to stay out of the
+  browser is fixed in the step where it surfaces, with the build output
+  compared against the previous build. A new one published mid-plan is
+  handled in the step where it turns CI red.
 
 ### Deploy procedures
 
@@ -1107,12 +1107,10 @@ Defined once here, used by Steps 1, 3, 9 and 11. The mechanics are in
 `~/src/snota-labs-setup/README.md`; fetch and fast-forward it before relying
 on it.
 
-- **Preview** (Steps 3 and 9): use the README's "Publish a manual preview".
-  From Step 3 on, the build is path-independent, so it is published **without**
-  the README's `--base` override. That the same artifact works at
-  `/_preview/snake/` is itself evidence for the Maintainability requirement.
-  Check the slot's `_meta.json` before overwriting it. If there is none, ask
-  Nils once before the first overwrite. A preview is plain static files
+- **Preview** (Steps 3 and 9): use the README's "Publish a manual preview",
+  at `https://preview.snotalabs.com/snake/`. Builds are published as built,
+  with no base override. Check the slot's `_meta.json` before overwriting
+  it. If there is none, ask Nils once before the first overwrite. A preview is plain static files
   served by the root site's nginx, so it shows nothing about this repo's
   `nginx.conf`. That is checked against the Docker image instead.
 - **Production** (Steps 1 and 11): use the README's "Deploy a production
@@ -1122,16 +1120,17 @@ on it.
   pointing `compose.yaml` back at that tag and running `up -d`. After each
   deploy: the container is up with clean logs, a direct-origin `curl` gets 200
   for `/snake/`, and a headless check passes.
-- **Devices.** Preview and prod share the `snotalabs.com` origin, so in a
-  given browser they share `localStorage`.
-  - **Existing-install device:** Nils' iPhone, which holds the long-lived prod
-    install. It is never used for preview testing. Right before each prod
-    deploy, **Nils** notes its stored values (the Best shown, and the selected
-    control type); they are compared right after.
-  - **Test devices** for preview (Step 9): the family's other iPhones, iPad,
-    Android phone and MacBook. On a device that also holds a prod install
-    worth keeping, use a separate browser profile, or remove the preview
-    install and its site data afterwards.
+- **Devices.** Preview is its own origin, so it shares no stored data or
+  service worker with prod, and any device can be used for it.
+  - **Existing-install device:** the iPhone holding the long-lived prod
+    copy, both as a home-screen app and in Safari (on iOS these two keep
+    separate data). Right before each prod deploy, **Nils** notes the stored
+    values in both (the Best shown, and the selected control type); they are
+    compared right after. That the new build is loaded is confirmed without
+    playing (a game could change Best): from a Mac's Safari Web Inspector,
+    the loaded script's file name matches the deployed build.
+  - **Test devices** for Step 9: at least an Android phone, an iPhone, an
+    iPad and a Mac.
 
 ### Testing approach
 
@@ -1173,16 +1172,18 @@ controls:
 - The URL: `location.search` set before boot; `history.replaceState`
   observed.
 - `requestAnimationFrame` timestamps: a manual clock.
-- `Math.random`: controlled so food lands on the cell the test wants,
-  whatever the number or order of draws. The draw sequence is not part of
-  the contract, so the core may place food differently.
+- `Math.random`: scripted so food lands on the cell the test wants. The
+  draw protocol is part of the contract and the core keeps it: two draws
+  per try, x then y, retrying while the cell is occupied.
 - `canvas.getContext("2d")`: a no-op sink. Draw output is not asserted here.
 - `Element.setPointerCapture` and pointer events, which jsdom lacks.
 
 Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
-`localStorage`. Each test gets its own window, so no listener, animation
-frame or `<html>` attribute from an earlier app instance can reach it. Steps
+`localStorage`. Each test gets its own window (Vitest's jsdom environment
+gives one per file by default, so the harness creates them), so no
+listener, animation frame or `<html>` attribute from an earlier app
+instance can reach it. Steps
 3–8 must keep this contract, so the suite can run unchanged.
 
 ### Step 1. Tooling, CI, repo protection, prod at `main`
@@ -1193,11 +1194,10 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
       code being characterized stays byte-identical until then. Ignore
       `.claude/` (subagent worktrees) in git, Biome and Vitest.
 - [ ] Audit triage of whatever `npm audit` reports at that point, at any
-      severity. Record each advisory that is in build-time tooling in a
-      checked-in list of accepted advisories, with the reason it doesn't
-      reach the browser. The audit gate fails on anything not on that list.
-      Fixing them by refreshing the lockfile waits until Step 3, where the
-      build output is checked.
+      severity, per Conventions → Audit advisories. Build-time-only ones go
+      in a checked-in accepted list with their reason; the audit gate fails
+      on anything not on it. Clearing those by refreshing the lockfile waits
+      until Step 3, where the build output is checked.
 - [ ] One CI workflow on pull requests and on pushes to `main`. It runs every
       check above and gives one stable check name for branch protection to
       require. Let it run once on PR #2, so the check name exists to select.
@@ -1209,8 +1209,9 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
 - [ ] Deploy `main` (`33e1eb8`) to prod per [Deploy
       procedures](#deploy-procedures), keeping the `5e088d1` image. This
       ships PR #3's fixes on their own, separately from the rework.
-- [ ] **Nils**, on the existing-install device: the app updates without a
-      prompt, and the stored values are unchanged.
+- [ ] **Nils**, on the existing-install device (Deploy procedures →
+      Devices): the new build is loaded without a prompt, and the stored
+      values are unchanged.
 
 ### Step 2. Characterization tests against today's `main.ts`
 
@@ -1234,30 +1235,31 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
       Without one, `COPY . .` copies the host's `node_modules` and `dist`
       over the image's `npm ci` result, so the image depends on the machine
       that built it.
-- [ ] Nested paths under the app root, per Design Overview → Base path: any
-      request that matches no file is redirected to the app root with a
-      relative redirect, and the service worker's navigation fallback covers
-      only the root document. The app never runs at a nested document URL.
-      Serving it in place would resolve the manifest's `start_url` and the
-      service worker's scope against the nested path, which is an identity
-      hazard, not just broken assets.
+- [ ] Root-only serving, per Design Overview → Base path: `nginx.conf` drops
+      the catch-all fallback, so any other path that matches no file is a
+      404 and nginx never redirects. The service worker has no navigation
+      fallback, and its precache ignores query parameters. The app never
+      runs at a nested document URL; serving it there would resolve the
+      manifest's `start_url` and the service worker's scope against the
+      nested path, an identity hazard, not just broken assets.
 - [ ] `index.html` cache header (Design Overview, Entry-document caching).
 - [ ] Refresh the lockfile to clear the build-tool advisories, and prune the
       accepted list to match. If `vite-plugin-pwa` moves off 1.3.x, re-check
       the relative-references finding the Design relies on (Axis 8).
 - [ ] Build output: every reference is relative (HTML, manifest link,
-      service-worker registration, icons, precache list). The generated
+      service-worker registration, icons, precache list), and nothing in it,
+      `sw.js` included, contains the app's path. The generated
       `manifest.webmanifest` equals `main`'s field for field. This is the
       identity check, and `start_url` and `scope` must still be `"."`.
 - [ ] Docker image from a fresh clone, with nothing in front of it. Headers
-      are as `nginx.conf` defines (no-cache for `index.html`, the manifest
-      and the service worker; immutable for `assets/` and `icons/`; the
-      manifest content type). Every redirect it sends, including nginx's own
-      directory redirects, has a relative `Location` with no leading `/`, so
-      it also lands right behind Caddy's prefix stripping. Headless check:
-      the game is playable, and root, unknown, trailing-slash and nested
-      paths all end at a working app at the root URL, both on a first load
-      and with the service worker active.
+      are as `nginx.conf` defines (no-cache for `index.html`, `icons/`, the
+      manifest and the service worker; immutable for `assets/`; the manifest
+      content type). The root, with and without `?players=2`, is 200. Unknown
+      paths at each depth (`/foo`, `/foo/`, `/foo/bar`, `/foo/bar/`) and the
+      directories without a trailing slash (`/assets`, `/icons`) are 404,
+      never a redirect. Headless check: the game is playable; with the
+      service worker active and the network off, the root and
+      `?players=2` load, and a nested path does not show the app.
 - [ ] First preview deploy per [Deploy procedures](#deploy-procedures),
       published without `--base`. Headless check.
 
@@ -1265,7 +1267,8 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
 
 - [ ] `config.ts` holds the values the Design Overview's module table
       assigns to it, including the icon paths. `vite.config.ts` takes the
-      manifest's name, colours and icons, and `includeAssets`, from it.
+      manifest's name, short name, description, colours and icons, and
+      `includeAssets`, from it.
       `start_url` and `scope` stay literals in `vite.config.ts`, next to a
       comment naming the PWA identity constraint.
 - [ ] Theme colour collapses to `#101318`, the manifest's value, which is
@@ -1321,7 +1324,9 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
       each produce one turn during play, despite the global key handling
       (which today blocks Space's default action), and one pointer press
       still produces exactly one turn. The tests send the keys themselves,
-      not just a click. Unit tests.
+      not just a click. Unit tests. Because jsdom doesn't turn a key on a
+      button into a click, the headless check confirms in Chromium that
+      Enter and Space each give exactly one turn, not two.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
@@ -1341,9 +1346,14 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
 - [ ] Preview deploy of the reviewed head.
 - [ ] Re-run Step 3's build-output and Docker image checks on the final
       build and image.
+- [ ] **Nils, upgrade rehearsal** on one iPhone, both in Safari and as a
+      home-screen app. Publish `33e1eb8` to preview, open it, and play once
+      so there is a Best. Publish the reviewed head over it. Then: the new
+      build loads without a prompt, it is the same home-screen app, the
+      stored values are kept, and with the network off it launches and
+      `?players=2` reloads.
 - [ ] **Nils, preview next to prod**, on the test devices (Deploy
-      procedures → Devices). The iPhone with the prod install stays off
-      preview.
+      procedures → Devices).
   - [ ] Visual result. Placement, spacing and alignment match prod for
         start, single-player, two-player, pause, and game over (both modes),
         in both layouts, on a phone in portrait, a tablet and a desktop. Phone
@@ -1361,9 +1371,8 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
         tree.
   - [ ] Deviations as specified: keyboard turns, `?players=` kept in the
         URL, resume without a jump, one theme colour.
-  - [ ] PWA on preview. Install it on Android and on iOS. It runs offline once
-        cached. A nested path opened with the app cached ends at a working
-        app at the root URL. Publish another preview build that visibly
+  - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
+        runs offline once cached. Publish another preview build that visibly
         differs (a marker on a throwaway commit that is not merged), confirm
         it applies without a prompt, then republish the reviewed head. The
         iOS install note appears in Safari and not in the installed app.
@@ -1387,8 +1396,9 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
 
 - [ ] Deploy `main`'s merge commit per [Deploy
       procedures](#deploy-procedures), keeping the `33e1eb8` image.
-- [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header checks
-      pass, and a nested path under `/snake/` redirects to `/snake/`.
+- [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header and
+      status checks pass under `/snake/`, the unknown paths are 404 and
+      nothing redirects outside `/snake/`.
 - [ ] **Nils**, through Cloudflare in a desktop browser's devtools:
       `index.html`, `sw.js` and the manifest arrive with the no-cache headers,
       not served stale from Cloudflare's cache.
@@ -1397,7 +1407,7 @@ frame or `<html>` attribute from an earlier app instance can reach it. Steps
   - [ ] it is still the same installed app: same home-screen entry, launches
         standalone, no second install offered;
   - [ ] the stored values match those noted right before this deploy;
-  - [ ] offline launch works.
+  - [ ] with the network off, it launches and `?players=2` reloads.
 - [ ] Fill in the *pending prod* rows of the matrix.
 - [ ] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
       verify again. Step 12 waits until this step passes.
