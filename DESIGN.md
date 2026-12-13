@@ -50,8 +50,8 @@ must match current behaviour. Deliberate deviations this round: controls that
 can take keyboard focus become operable from the keyboard; every screen
 change clears keyboard focus, and Enter or Space then does the new screen's
 shortcut until the user moves focus to a control, which from then on gets
-the key itself (today, as jsdom models it and engines differ, focus
-survives screen changes, including onto hidden controls; on the pause screen Enter/Space always resume; on game over
+the key itself (today focus can survive screen changes, in some browsers
+even onto hidden controls; on the pause screen Enter/Space always resume; on game over
 Enter/Space start the next round, and Enter also activates whatever
 control has focus, hidden or not; Space on a focused control during play
 does nothing); the `?players=`
@@ -63,7 +63,7 @@ advances the game by one step before play continues; and when browser
 storage is unavailable or refuses writes the game still runs, just without
 remembering anything (today the app fails to start, and a refused write
 mid-game freezes play); and a URL under the app's path other than its root
-and its own files gets a plain "not found" while online and never the app
+(or `index`, which names the root document) and its own files gets a plain "not found" while online and never the app
 offline, where the browser shows its offline error (today any such path
 loads the app).
 
@@ -198,7 +198,8 @@ loads the app).
 - A new deployment reaches users promptly rather than being pinned by stale
   caching, while unchanged large assets are not re-fetched.
 - The app's own URL loads the app, with or without a query string. Any
-  other URL under the app's path that isn't one of the app's own files gets
+  other URL under the app's path that isn't one of the app's own files (or
+  `index`, which names the root document) gets
   a plain "not found", never a page that only partly works.
 - Whatever the serving environment must do to make prompt deployment, cache
   reuse, and root-URL loading true is defined within this repo.
@@ -1146,7 +1147,7 @@ on it.
   zone token) purges Cloudflare's whole cache for the zone (the site is
   small, and a single-URL purge would miss `sw.js`, the manifest and
   icons). Preview needs no purge: Caddy sends `no-store` on the preview
-  host, so Cloudflare doesn't cache it. Then: the container is up with clean logs, a direct-origin `curl` gets
+  host (`no-store, no-cache`), so Cloudflare doesn't cache it. Then: the container is up with clean logs, a direct-origin `curl` gets
   200 for `/snake/`, and a headless check passes.
 - **Devices.** Preview is its own origin, so it shares no stored data or
   service worker with prod, and any device can be used for it.
@@ -1293,7 +1294,8 @@ instance can reach it. Steps
       navigation route. The generated
       `manifest.webmanifest` equals `main`'s field for field. This is the
       identity check, and `start_url` and `scope` must still be `"."`.
-- [ ] Docker image from a fresh clone, with nothing in front of it. Headers
+- [ ] Docker image from a fresh clone, with nothing in front of it. (First
+      confirm the unknown-path checks fail on today's image.) Headers
       are as `nginx.conf` defines (no-cache for `index.html`, `icons/`, the
       manifest and the service worker, checked on `/` and `/?players=2` too;
       immutable for `assets/`; the manifest content type). The root, with
