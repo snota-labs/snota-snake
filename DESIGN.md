@@ -1366,32 +1366,39 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 4. `config.ts` and `storage.ts`
 
-- [ ] `config.ts` holds the values the Design Overview's module table
+- [x] `config.ts` holds the values the Design Overview's module table
       assigns to it, including the icon paths. `vite.config.ts` takes the
       manifest's name, short name, description, colours and icons, and
       `includeAssets`, from it.
       `start_url` and `scope` stay literals in `vite.config.ts`, next to a
       comment naming the PWA identity constraint.
-- [ ] Theme colour collapses to `#101318`, the manifest's value, which is
+- [x] Theme colour collapses to `#101318`, the manifest's value, which is
       also the page background. The `<meta theme-color>` moves from
       `#111827`, which also changes the title or status bar colour of
       Chromium-based installed apps. That is part of the accepted deviation.
       The generated manifest is otherwise unchanged from Step 3.
-- [ ] Config sync test for the copies in `index.html` (title, app title,
+- [x] Config sync test for the copies in `index.html` (title, app title,
       description, theme colour, icon links) and `styles.css` (the player
       colour variables, their `-strong` variants and `rgba()` copies, and the
       page background). The `#111827` values in gradients and `color-mix()`
       are design colours, not the theme colour; they stay as they are and
       are not synced. The test starts as expected-failing on the theme colour
       and passes once the colour collapse lands.
-- [ ] `storage.ts` per Design Overview → Persistence boundary. Key names are
+- [x] `storage.ts` per Design Overview → Persistence boundary. Key names are
       built from the config prefix and come out exactly
       `snota-snake-best` / `snota-snake-input-mode`. Value formats and the
       handling of invalid stored values stay as today. If storage fails at
       read, it behaves as though nothing is stored; a failed write is
       skipped and play continues. Unit tests.
-- [ ] `main.ts` uses both modules. Switch the storage-failure test to
+- [x] `main.ts` uses both modules. Switch the storage-failure test to
       passing.
+      *Done at `c9ca51c` plus review nits. Manifest and built CSS
+      byte-identical to Step 3; only `<meta theme-color>` changed. The sync
+      test catches a mutated copy. Board gradient and grid colours stay in
+      `main.ts` for now; Step 6 settles them (into `config.ts`, or kept as
+      painter design constants). `setBestIfHigher` compares against the
+      in-memory best, as today. Vitest needed `css.include` for
+      `styles.css?raw`.*
 
 ### Step 5. Pure core: `game-logic.ts`
 
@@ -1405,7 +1412,9 @@ stylesheets, and don't use `import.meta`. Steps
 ### Step 6. `render.ts`
 
 - [ ] Split into a function that turns state into draw commands, with colours
-      from `config.ts`, and a thin painter that reproduces today's look
+      from `config.ts` (the board gradient and grid colours left in
+      `main.ts` by Step 4 go there too, or are kept as named painter design
+      constants), and a thin painter that reproduces today's look
       (gradient, grid, glow, rounded cells). Render unit tests.
 - [ ] Headless check against prod: same board appearance in both modes.
 

@@ -2,7 +2,9 @@
 // Config sync: index.html and styles.css can't import src/config.ts, so they
 // hold static copies of some of its values. These must equal config.ts.
 // The #111827 stops in styles.css gradients and color-mix() are design
-// colours, not the theme colour, and are deliberately not synced.
+// colours, not the theme colour, and are deliberately not synced. Likewise
+// the #101318 stops in the body/.app gradients and the score-tile
+// background: design colours that happen to equal the page background.
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import indexHtml from "../index.html?raw";

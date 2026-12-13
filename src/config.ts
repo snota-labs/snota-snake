@@ -26,8 +26,11 @@ export const branding = {
 /** Manifest theme_color and `<meta name="theme-color">`. */
 export const themeColor = "#101318";
 
-/** Manifest background_color and the page background in styles.css. */
-export const backgroundColor = "#101318";
+/**
+ * Manifest background_color and the page background in styles.css. Same
+ * value as the theme colour by design (the theme colour is the background).
+ */
+export const backgroundColor = themeColor;
 
 /** Player identity colours, red then blue. `color` is the canvas body fill. */
 export const playerColors = [
