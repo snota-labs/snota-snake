@@ -373,10 +373,10 @@ class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchite
 | `game-logic.ts` | State shape, `tick`, `queueDirection`, `wrap`, collision detection, scoring/leveling, round/match bookkeeping, screen-flow state and its transitions (start/play/pause/game-over), and the gameplay-tuning constants those rules use (grid size, speeds, points per food/level) | DOM, canvas, `localStorage`, time, randomness (injected) |
 | `render.ts` | Deriving what to draw from state; a thin executor that paints those commands to the 2D context | Game rules |
 | `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
-| `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands | Game rules, DOM structure |
+| `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands; detecting the input presentation (the hover/pointer media query and its change listener) | Game rules, DOM structure |
 | `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
 | `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/short name/description/colors/icons, the icon paths `index.html` links to, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
-| `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing, dispatching input → core → render/dom | Game rules, rendering, DOM structure |
+| `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing, dispatching input → core → render/dom, boot-time platform checks (whether to show the iOS install note) | Game rules, rendering, DOM structure |
 
 ### State & render flow
 
@@ -1439,12 +1439,19 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 7. `dom.ts`
 
-- [ ] Move the template over unchanged, apart from branding text and the
+- [x] Move the template over unchanged, apart from branding text and the
       home-link target, which now come from `config.ts`. Then add the node
       references, `updateHud`, and the screen and overlay toggles. The
       booted-markup snapshot from Step 2 must still match.
-- [ ] Unit tests where useful. Headless check of every screen in both
+- [x] Unit tests where useful. Headless check of every screen in both
       layouts.
+      *Done at `538dc5f`. `mountDom(root)` returns node refs plus
+      `updateHud`, `showResult`, `setOverlayVisible`, `showInputMode`,
+      `setIosInstallNoteVisible`; template byte-identical, snapshot
+      unchanged. Deterministic headless comparison pixel-identical to prod
+      on start, both modes, pause, two-player game over and the menu from
+      game over, in both layouts. Device-detection ownership added to the
+      module table (`input.ts` / `main.ts`).*
 
 ### Step 8. `input.ts` and thin `main.ts`
 
