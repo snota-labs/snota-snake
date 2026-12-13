@@ -47,7 +47,10 @@ a deliberate deviation rather than left to be mistaken for a regression.
 
 Except where a deviation is recorded below as deliberate, the reworked version
 must match current behaviour. Deliberate deviations this round: controls that
-can take keyboard focus become operable from the keyboard; the `?players=`
+can take keyboard focus become operable from the keyboard, and Enter or
+Space on a focused control activates that control rather than a global
+shortcut (today Enter/Space on the pause screen always resume, and Space on
+game over always starts the next round, whatever has focus); the `?players=`
 URL parameter is no longer stripped from the address bar (nothing reads it to
 select a mode today, so only the stripping is real behaviour); the two
 declared theme colours, which have drifted apart, collapse to one value —
@@ -228,9 +231,12 @@ remembering anything (today the app fails to start).
 
 - Every control keeps a meaningful accessible name, and keyboard focus stays
   visibly indicated.
-- Any control that can take keyboard focus can be operated from the keyboard.
-  This is a deliberate deviation: the on-screen turn controls cannot be
-  operated from the keyboard today.
+- Any control that can take keyboard focus can be operated from the keyboard,
+  and Enter or Space on it activates that control. Global Enter/Space
+  shortcuts apply only when no control has focus. This is a deliberate
+  deviation: the on-screen turn controls cannot be operated from the
+  keyboard today, and the global shortcuts override focused controls on the
+  pause and game-over screens.
 
 **Browser/device compatibility:**
 
@@ -1086,6 +1092,7 @@ how each step is checked, and the test harness's contract with the app.
   | Theme colours collapse to one value | Step 4 (config sync test) | Step 4 |
   | Game stays playable when storage is unavailable at boot, or refuses a write mid-game (best-score update, layout override) | Step 2 | Step 4 |
   | On-screen turn controls operable from the keyboard | Step 2 | Step 8 |
+  | Enter/Space on a focused control activate it, not a global shortcut (pause, game over) | Step 2 | Step 8 |
   | `?players=` no longer stripped | Step 2 | Step 8 |
   | Resume doesn't advance a step | Step 2 | Step 8 |
 
@@ -1222,7 +1229,7 @@ instance can reach it. Steps
       differ. Observe in-game effects through outcomes the DOM shows (score,
       level, round end, result text), with food placed via the randomness
       control.
-- [ ] Write the four Step 2 deviations from the [Conventions
+- [ ] Write the five Step 2 deviations from the [Conventions
       table](#conventions) as expected-failing tests, and check that they do
       fail on today's code.
 - [ ] Confirm the whole suite passes on `33e1eb8`'s `main.ts`, unmodified.
@@ -1327,11 +1334,14 @@ instance can reach it. Steps
       not just a click. Unit tests. Because jsdom doesn't turn a key on a
       button into a click, the headless check confirms in Chromium that
       Enter and Space each give exactly one turn, not two.
+- [ ] Global Enter/Space shortcuts apply only when no control has focus,
+      so a focused control on the pause and game-over screens gets its own
+      activation. The headless check confirms each fires exactly once.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
       check.
-- [ ] Switch the three Step 8 deviation tests to passing.
+- [ ] Switch the four Step 8 deviation tests to passing.
 - [ ] Whole-branch review by a fresh read-only subagent against Requirements
       and the Design Overview, looping until it reports only nits. It also
       explicitly confirms the requirements no test or check covers: no
@@ -1369,7 +1379,8 @@ instance can reach it. Steps
         the turn controls with both Enter and Space. Focus is always
         visible. Accessible names make sense in the browser's accessibility
         tree.
-  - [ ] Deviations as specified: keyboard turns, `?players=` kept in the
+  - [ ] Deviations as specified: keyboard turns, focused controls win over
+        Enter/Space shortcuts, `?players=` kept in the
         URL, resume without a jump, one theme colour.
   - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
         runs offline once cached. Publish another preview build that visibly
