@@ -1,0 +1,206 @@
+// Deliberate deviations (DESIGN.md → Requirements, and Implementation Plan →
+// Conventions → Deliberate deviations). Each test asserts the NEW required
+// behaviour and is expected to fail on today's main.ts. Each switches from
+// `it.fails` to `it` in the step named in its comment, never earlier or later.
+import { afterEach, describe, expect, it } from "vitest";
+import { type App, bootApp, disposeApps, INPUT_MODE_KEY } from "./harness";
+import {
+  onePlayerDiesOnOwnBody,
+  redWinsRound,
+  startOnePlayer,
+} from "./scenarios";
+
+afterEach(() => {
+  expect(disposeApps()).toEqual([]);
+});
+
+const AHEAD = { x: 6, y: 14 };
+const KEYS = [
+  ["Enter", "Enter"],
+  ["Space", " "],
+] as const;
+
+/** Plays two meals straight ahead in single-player, checking nothing breaks. */
+function playsTwoMeals(app: App) {
+  app.queueFood(AHEAD, { x: 7, y: 14 });
+  app.press("1");
+  expect(app.screen).toBe("playing");
+  app.step();
+  expect(app.hud.score).toBe("10");
+  app.step();
+  expect(app.hud.score).toBe("20");
+  expect(app.screen).toBe("playing");
+  expect(app.errors).toEqual([]);
+}
+
+describe("deviation: storage unavailable or refusing writes", () => {
+  // Switches to passing in Step 4 (config.ts and storage.ts).
+  it.fails("boots and plays when localStorage is unavailable", () => {
+    const app = bootApp({
+      storageFailure: { unavailable: true },
+      allowErrors: true,
+    });
+    expect(app.errors).toEqual([]);
+    playsTwoMeals(app);
+  });
+
+  // Switches to passing in Step 4 (config.ts and storage.ts).
+  it.fails("boots and plays when localStorage reads throw", () => {
+    const app = bootApp({ storageFailure: { read: true }, allowErrors: true });
+    expect(app.errors).toEqual([]);
+    playsTwoMeals(app);
+  });
+
+  // Switches to passing in Step 4 (config.ts and storage.ts).
+  it.fails("keeps playing when the best-score write is refused mid-game", () => {
+    const app = bootApp({ storageFailure: { write: true }, allowErrors: true });
+    playsTwoMeals(app);
+  });
+
+  // Switches to passing in Step 4 (config.ts and storage.ts).
+  it.fails("applies a layout choice when storage refuses to store it", () => {
+    const app = bootApp({
+      keyboardDevice: false,
+      storageFailure: { write: true },
+      allowErrors: true,
+    });
+    app.button("Desktop/laptop").click();
+    expect(app.errors).toEqual([]);
+    expect(app.inputMode).toBe("keyboard");
+    expect(app.button("Desktop/laptop").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(app.storage.has(INPUT_MODE_KEY)).toBe(false);
+  });
+});
+
+describe("deviation: on-screen turn controls operable from the keyboard", () => {
+  for (const [name, key] of KEYS) {
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name} on a focused turn control gives exactly one turn during play`, () => {
+      // One left turn from heading right reaches (5,12) in two steps; none
+      // goes straight on, and two would turn again at (5,13) towards (4,13).
+      const app = startOnePlayer({ keyboardDevice: false }, { x: 5, y: 12 });
+      app.focus(app.button("Player one turn left"));
+      app.press(key);
+      app.step(2);
+      expect(app.hud.score).toBe("10");
+      expect(app.screen).toBe("playing");
+    });
+  }
+});
+
+describe("deviation: screen changes clear focus; Enter/Space do the screen's shortcut until a control is focused", () => {
+  for (const [name, key] of KEYS) {
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: activate focused 1 player, Escape, ${name} resumes the round`, () => {
+      const app = bootApp();
+      app.queueFood(AHEAD);
+      app.focus(app.button("1 player"));
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      app.step();
+      expect(app.hud.score).toBe("10");
+      app.press("Escape");
+      expect(app.screen).toBe("menu");
+      expect(app.focused).toBeNull();
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      expect(app.hud.score).toBe("10");
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: activate focused 2 player, end the round, ${name} starts the next round keeping the tally`, () => {
+      const app = bootApp();
+      app.focus(app.button("2 player"));
+      app.press(key);
+      expect([app.screen, app.mode]).toEqual(["playing", "two"]);
+      expect(app.focused).toBeNull();
+      redWinsRound(app);
+      expect(app.screen).toBe("gameOver");
+      expect(app.focused).toBeNull();
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      expect(app.hud.score).toBe("1-0");
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: at pause, ${name} on a focused 2 player starts a new two-player game, not a resume`, () => {
+      const app = startOnePlayer({}, AHEAD);
+      app.step();
+      app.press("Escape");
+      expect(app.focused).toBeNull();
+      app.focus(app.button("2 player"));
+      app.press(key);
+      expect([app.screen, app.mode]).toEqual(["playing", "two"]);
+      expect(app.hud.score).toBe("0-0");
+      expect(app.focused).toBeNull();
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: at game over, ${name} on a focused Menu pauses, and resuming returns to the same result`, () => {
+      const app = startOnePlayer({}, AHEAD);
+      onePlayerDiesOnOwnBody(app);
+      expect(app.screen).toBe("gameOver");
+      expect(app.focused).toBeNull();
+      app.focus(app.overlayMenu());
+      app.press(key);
+      expect(app.screen).toBe("menu");
+      expect(app.focused).toBeNull();
+      app.press(key);
+      expect(app.screen).toBe("gameOver");
+      expect(app.focused).toBeNull();
+      expect(app.overlay).toEqual({
+        visible: true,
+        title: "High score!",
+        score: "Score: 20",
+      });
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: during single-player play in the keyboard layout, ${name} on a focused Menu pauses`, () => {
+      const app = startOnePlayer({ keyboardDevice: true }, AHEAD);
+      expect(app.focused).toBeNull();
+      app.focus(app.menuButton());
+      app.press(key);
+      expect(app.screen).toBe("menu");
+      expect(app.focused).toBeNull();
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      app.step();
+      expect(app.hud.score).toBe("10");
+    });
+  }
+});
+
+describe("deviation: ?players= is no longer stripped", () => {
+  // Switches to passing in Step 8 (input.ts and thin main.ts).
+  it.fails("leaves ?players= and the rest of the URL in the address bar", () => {
+    const app = bootApp({ search: "?players=2&ref=home#top" });
+    expect(app.window.location.href).toBe(
+      "https://snotalabs.com/snake/?players=2&ref=home#top",
+    );
+    expect(app.replaceStateCalls).toEqual([]);
+  });
+});
+
+describe("deviation: resuming does not advance a step", () => {
+  // Switches to passing in Step 8 (input.ts and thin main.ts).
+  it.fails("resumes frozen at the paused instant, keeping the part of the step already elapsed", () => {
+    // Food two cells ahead: the first step (at 116 ms) reaches (6,14), the
+    // second, which eats, is due 116 ms later.
+    const app = startOnePlayer({}, { x: 7, y: 14 });
+    app.frame(116);
+    app.frame(50); // 50 ms into the second step
+    app.press("Escape");
+    app.frame(5000); // paused
+    app.press("Enter");
+    app.frame(16); // first frame after resuming: 66 ms of the step remain
+    expect(app.hud.score).toBe("0");
+    app.frame(70); // the remaining 66 ms have passed; a full fresh step (116 ms) has not
+    expect(app.hud.score).toBe("10");
+  });
+});
