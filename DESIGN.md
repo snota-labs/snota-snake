@@ -50,8 +50,8 @@ must match current behaviour. Deliberate deviations this round: controls that
 can take keyboard focus become operable from the keyboard; every screen
 change clears keyboard focus, and Enter or Space then does the new screen's
 shortcut until the user moves focus to a control, which from then on gets
-the key itself (today focus survives screen changes, including onto hidden
-controls; on the pause screen Enter/Space always resume; on game over
+the key itself (today, as jsdom models it and engines differ, focus
+survives screen changes, including onto hidden controls; on the pause screen Enter/Space always resume; on game over
 Enter/Space start the next round, and Enter also activates whatever
 control has focus, hidden or not; Space on a focused control during play
 does nothing); the `?players=`
@@ -63,8 +63,9 @@ advances the game by one step before play continues; and when browser
 storage is unavailable or refuses writes the game still runs, just without
 remembering anything (today the app fails to start, and a refused write
 mid-game freezes play); and a URL under the app's path other than its root
-and its own files gets a plain "not found", online and offline (today any
-such path loads the app).
+and its own files gets a plain "not found" while online and never the app
+offline, where the browser shows its offline error (today any such path
+loads the app).
 
 ### Functional requirements
 
@@ -1097,7 +1098,8 @@ how each step is checked, and the test harness's contract with the app.
   step-specific checks below pass. Coding subagents work in a git worktree,
   and their diff is reviewed before it is kept.
 - **Deliberate deviations.** Each deviation in the Requirements is first
-  written as an expected-failing test (Step 2, or the step named below where
+  written as an expected-failing test, or, for serving behaviour jsdom
+  can't see, a check (Step 2, or the step named below where
   jsdom can't observe it). It switches to a normal passing test in the step
   that rewrites the code it lives in, never earlier or later:
 
@@ -1109,6 +1111,7 @@ how each step is checked, and the test harness's contract with the app.
   | Screen changes clear focus; Enter/Space then do the screen's shortcut, and a control the user focuses gets the key (pause, game over, Menu during play) | Step 2 | Step 8 |
   | `?players=` no longer stripped | Step 2 | Step 8 |
   | Resume doesn't advance a step | Step 2 | Step 8 |
+  | Unknown paths under the app: 404 online, never the app offline | Step 3 (Docker image and headless checks) | Step 3 |
 
   If a deviation fix changes markup, the booted-markup snapshot is updated
   in the same switch, and only for that change.
@@ -1139,8 +1142,11 @@ on it.
   SHA-tagged image and `compose.yaml` pinned to that tag. The Caddy route
   stays as it is. Keep the previously deployed image. **Rollback** means
   pointing `compose.yaml` back at that tag and running `up -d`. After each
-  deploy, first: **Nils** (or Zoidberg, which holds a zone token) purges
-  Cloudflare's cache for `/snake/`. Then: the container is up with clean logs, a direct-origin `curl` gets
+  deploy, rollback included, first: **Nils** (or Zoidberg, which holds a
+  zone token) purges Cloudflare's whole cache for the zone (the site is
+  small, and a single-URL purge would miss `sw.js`, the manifest and
+  icons). Preview needs no purge: Caddy sends `no-store` on the preview
+  host, so Cloudflare doesn't cache it. Then: the container is up with clean logs, a direct-origin `curl` gets
   200 for `/snake/`, and a headless check passes.
 - **Devices.** Preview is its own origin, so it shares no stored data or
   service worker with prod, and any device can be used for it.
@@ -1203,10 +1209,12 @@ controls:
 - `canvas.getContext("2d")`: a no-op sink. Draw output is not asserted here.
 - `Element.setPointerCapture` and pointer events, which jsdom lacks.
 - Focus and native activation, which jsdom lacks: the harness sets focus
-  with `focus()` (as Chromium and Firefox do on click), and models a
-  button's native activation (Enter on keydown, Space on keyup, a click
-  only if the key's default wasn't prevented). `document.activeElement` is
-  observed.
+  with `focus()` (as Chromium does on click) and models a button's native
+  activation. Enter: a click after the keydown, unless its default was
+  prevented. Space: a click on keyup, unless the default of the keydown or
+  the keyup was prevented. The click goes to the keydown's target, with
+  `detail` 0. A pointer press is pointerdown, pointerup, then a click with
+  `detail` 1. `document.activeElement` is observed.
 
 Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
@@ -1363,8 +1371,8 @@ instance can reach it. Steps
       still produces exactly one turn. The tests send the keys through the
       harness's native-activation model, so a double turn shows. Unit
       tests. The headless check, in the Phone/tablet layout (the keyboard
-      layout hides the turn controls), confirms in Chromium that Enter and
-      Space each give exactly one turn, not two.
+      layout hides the turn controls), confirms in Chromium that Enter,
+      Space and a pointer tap each give exactly one turn, not two.
 - [ ] Every screen change clears keyboard focus. Enter/Space then do the
       screen's shortcut; once the user focuses a control, that control gets
       the key. Tests, each with both Enter and Space, each asserting focus is
@@ -1373,7 +1381,10 @@ instance can reach it. Steps
       - focus and activate "2 player", end the round, key → next round,
         tally kept (today Enter here also clicks the hidden button and
         resets the tally);
-      - focus "Menu" at game over, key → menu;
+      - at pause, focus "2 player", key → a new two-player game, not a
+        resume;
+      - focus "Menu" at game over, key → menu, and resuming returns to the
+        same game-over overlay (today Enter also starts a fresh round);
       - focus "Menu" during play (keyboard layout, one player), key → menu.
 
       Those that behave the same today are ordinary characterization tests
