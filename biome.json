@@ -10,7 +10,8 @@
       "!src/styles.css",
       "!index.html",
       "!vite.config.ts",
-      "!public"
+      "!public",
+      "!**/*.md"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2 },
