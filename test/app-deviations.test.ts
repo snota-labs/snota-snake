@@ -106,8 +106,8 @@ describe("deviation: on-screen turn controls operable from the keyboard", () => 
 
 describe("deviation: screen changes clear focus; Enter/Space do the screen's shortcut until a control is focused", () => {
   for (const [name, key] of KEYS) {
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: activate focused 1 player, Escape, ${name} resumes the round`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: activate focused 1 player, Escape, ${name} resumes the round`, () => {
       const app = bootApp();
       app.queueFood(AHEAD);
       app.focus(app.button("1 player"));
@@ -125,8 +125,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       expect(app.hud.score).toBe("10");
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: tap 1 player (which focuses it), Escape, ${name} resumes the round once`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: tap 1 player (which focuses it), Escape, ${name} resumes the round once`, () => {
       const app = bootApp();
       app.queueFood(AHEAD);
       app.tap(app.button("1 player"));
@@ -144,8 +144,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       expect(app.hud.score).toBe("10");
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: activate focused 2 player, end the round, ${name} starts the next round keeping the tally`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: activate focused 2 player, end the round, ${name} starts the next round keeping the tally`, () => {
       const app = bootApp();
       app.focus(app.button("2 player"));
       app.press(key);
@@ -162,8 +162,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       expectRoundStartedOnce(app);
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: at pause, ${name} on a focused 2 player starts a new two-player game, not a resume`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: at pause, ${name} on a focused 2 player starts a new two-player game, not a resume`, () => {
       const app = startOnePlayer({}, AHEAD);
       app.step();
       app.press("Escape");
@@ -177,8 +177,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       expectRoundStartedOnce(app);
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: at game over, ${name} on a focused Menu pauses, and resuming returns to the same result`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: at game over, ${name} on a focused Menu pauses, and resuming returns to the same result`, () => {
       const app = startOnePlayer({}, AHEAD);
       onePlayerDiesOnOwnBody(app);
       expect(app.screen).toBe("gameOver");
@@ -197,8 +197,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       });
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name}: during single-player play in the keyboard layout, ${name} on a focused Menu pauses`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name}: during single-player play in the keyboard layout, ${name} on a focused Menu pauses`, () => {
       const app = startOnePlayer({ keyboardDevice: true }, AHEAD);
       expect(app.focused).toBeNull();
       app.focus(app.menuButton());
@@ -217,8 +217,8 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
 
 describe("deviation: a focused control gets Enter/Space, and the key acts once", () => {
   for (const [name, key] of KEYS) {
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name} on a focused Next round starts the next round exactly once`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name} on a focused Next round starts the next round exactly once`, () => {
       const app = bootApp();
       app.queueFood(FAR);
       app.press("2");
@@ -232,8 +232,8 @@ describe("deviation: a focused control gets Enter/Space, and the key acts once",
       expectRoundStartedOnce(app);
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name} on a focused Try again starts a new round exactly once`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name} on a focused Try again starts a new round exactly once`, () => {
       const app = startOnePlayer({}, AHEAD);
       onePlayerDiesOnOwnBody(app);
       app.focus(app.overlayPrimary());
@@ -247,8 +247,8 @@ describe("deviation: a focused control gets Enter/Space, and the key acts once",
       expect(app.hud.score).toBe("10");
     });
 
-    // Switches to passing in Step 8 (input.ts and thin main.ts).
-    it.fails(`${name} on a focused Continue resumes once and clears focus`, () => {
+    // Switched to passing in Step 8 (input.ts and thin main.ts).
+    it(`${name} on a focused Continue resumes once and clears focus`, () => {
       const app = startOnePlayer({}, AHEAD);
       app.step();
       app.press("Escape");

@@ -118,12 +118,24 @@ export function mountDom(root: HTMLElement) {
   };
 
   /**
+   * Every screen change clears keyboard focus, so Enter/Space do the new
+   * screen's shortcut until the user focuses a control, and focus never
+   * survives onto a control the new screen hides or disables.
+   */
+  function clearFocus() {
+    const active = root.ownerDocument.activeElement as HTMLElement | null;
+    if (active && root.contains(active)) active.blur();
+  }
+
+  /**
    * Screen, mode, HUD text, Continue and turn-control availability. Called on
-   * every step and screen transition, never per frame.
+   * every step and screen transition, never per frame. A screen change also
+   * clears focus.
    */
   function updateHud(state: GameState, best: number) {
     const twoPlayer = state.mode === "two";
     const { snakes, matchWins } = state;
+    if (nodes.shell.dataset.screen !== state.screen) clearFocus();
     nodes.shell.dataset.mode = state.mode;
     nodes.shell.dataset.screen = state.screen;
     nodes.bottomScoreLabel.textContent = "Score";

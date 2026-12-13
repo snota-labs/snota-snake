@@ -85,4 +85,16 @@ describe("dom.ts", () => {
       ["keyboard", "false"],
     ]);
   });
+
+  it("clears focus on a screen change, and only then", () => {
+    const { window, dom } = mount();
+    const start = initialState(random);
+    dom.updateHud(start, 0);
+    const [layoutButton] = dom.inputModeButtons;
+    layoutButton.focus();
+    dom.updateHud(start, 10);
+    expect(window.document.activeElement).toBe(layoutButton);
+    dom.updateHud(playing("one"), 10);
+    expect(window.document.activeElement).toBe(window.document.body);
+  });
 });
