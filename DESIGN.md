@@ -1261,12 +1261,23 @@ stylesheets, and don't use `import.meta`. Steps
       approvals), required check `check`, deletions and force pushes
       blocked, empty bypass list. To recover from a stuck state, disable the
       ruleset temporarily rather than adding a bypass.*
-- [ ] Deploy `main` (`33e1eb8`) to prod per [Deploy
+- [x] Deploy `main` (`33e1eb8`) to prod per [Deploy
       procedures](#deploy-procedures), keeping the `5e088d1` image. This
       ships PR #3's fixes on their own, separately from the rework.
-- [ ] **Nils**, on the existing-install device (Deploy procedures →
+      *Done 2026-12-13: image `snotalabs-snake:33e1eb8`, previous compose
+      kept as `/srv/snotalabs/snake/compose.yaml.5e088d1.bak`, `5e088d1`
+      image kept. Origin serves `assets/index-Cvlx32SP.js`. Zoidberg purged
+      the zone. Headless check passed (both modes, both layouts, no page
+      errors).*
+- [x] **Nils**, on the existing-install device (Deploy procedures →
       Devices): the new build is loaded without a prompt, and the stored
       values are unchanged.
+      *Done 2026-12-13, without a Mac: values read in-app instead (start one
+      player, read Best, pause at once, read the selected layout). Safari
+      Best 10, home-screen app Best 20, both Phone/tablet layout, unchanged
+      after the deploy, no prompt. The loaded script name wasn't checked on
+      the device; this deploy changes logic only. Step 11 needs the Web
+      Inspector check (or an agreed substitute).*
 
 ### Step 2. Characterization tests against today's `main.ts`
 
