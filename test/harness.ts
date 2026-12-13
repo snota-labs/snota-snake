@@ -204,6 +204,56 @@ class FakeStorage {
   }
 }
 
+/** US-layout `KeyboardEvent.code` for each key the tests send. */
+function keyCode(key: string): string {
+  if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  const named: Record<string, string> = {
+    " ": "Space",
+    Enter: "Enter",
+    Escape: "Escape",
+    ArrowUp: "ArrowUp",
+    ArrowDown: "ArrowDown",
+    ArrowLeft: "ArrowLeft",
+    ArrowRight: "ArrowRight",
+  };
+  const code = named[key];
+  if (!code)
+    throw new Error(
+      `no KeyboardEvent.code known for key ${JSON.stringify(key)}`,
+    );
+  return code;
+}
+
+/**
+ * Serializes markup for snapshots independently of indentation and attribute
+ * order: one element per line, attributes sorted, whitespace-only text
+ * dropped and other text whitespace-collapsed.
+ */
+export function normalizeMarkup(root: Element): string {
+  const lines: string[] = [];
+  const walk = (node: Node, depth: number) => {
+    const indent = "  ".repeat(depth);
+    if (node.nodeType === 3) {
+      const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (text) lines.push(`${indent}${JSON.stringify(text)}`);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    const tag = element.tagName.toLowerCase();
+    const attributes = [...element.attributes]
+      .map(
+        (attribute) => `${attribute.name}=${JSON.stringify(attribute.value)}`,
+      )
+      .sort();
+    lines.push(`${indent}<${[tag, ...attributes].join(" ")}>`);
+    for (const child of element.childNodes) walk(child, depth + 1);
+  };
+  for (const child of root.childNodes) walk(child, 0);
+  return lines.join("\n");
+}
+
 const liveApps: App[] = [];
 
 /** Boots a fresh app instance in its own window. */
@@ -238,10 +288,12 @@ export class App {
   readonly allowErrors: boolean;
   /**
    * Current manual-clock time, the timestamp passed to the last frame. It
-   * starts at 0, which hides when the first step after a round start falls
-   * due: start timing is not characterized.
+   * starts at a realistic, large value, as rAF timestamps are in a browser.
+   * When the first step after a round start falls due is not characterized:
+   * tests that measure step timing first observe a step (`frameUntil`) and
+   * measure from that frame.
    */
-  now = 0;
+  now = 10_000;
 
   private frameCallbacks: FrameRequestCallback[] = [];
   private randomQueue: number[] = [];
@@ -403,6 +455,18 @@ export class App {
     }
   }
 
+  /**
+   * Runs 1 ms frames until `condition` holds, so the frame it holds on is
+   * the exact moment the observed change fell due. Throws after `limitMs`.
+   */
+  frameUntil(condition: () => boolean, limitMs = 1000) {
+    for (let elapsed = 0; elapsed < limitMs; elapsed += 1) {
+      if (condition()) return;
+      this.frame(1);
+    }
+    if (!condition()) throw new Error(`condition not met within ${limitMs} ms`);
+  }
+
   /** Runs `count` frames, each long enough for exactly one game step during play. */
   step(count = 1) {
     for (let index = 0; index < count; index += 1) this.frame(STEP_FRAME_MS);
@@ -547,7 +611,7 @@ export class App {
    */
   press(key: string) {
     const target = this.document.activeElement ?? this.document.body;
-    const init = { key, bubbles: true, cancelable: true };
+    const init = { key, code: keyCode(key), bubbles: true, cancelable: true };
     const keydown = new this.window.KeyboardEvent("keydown", init);
     target.dispatchEvent(keydown);
     if (key === "Enter" && !keydown.defaultPrevented && this.activates(target))
@@ -582,7 +646,12 @@ export class App {
     return event;
   }
 
-  /** A pointer press: pointerdown (focusing, as Chromium does), pointerup, click with detail 1. */
+  /**
+   * A pointer press: pointerdown (focusing, as Chromium does), pointerup,
+   * click with detail 1. Models a press on an enabled button only: on a
+   * disabled one it still sends the pointer events but no focus or click,
+   * which is not checked against any browser.
+   */
   tap(target: HTMLElement) {
     const point = { x: 10, y: 10 };
     this.pointer(target, "pointerdown", point);

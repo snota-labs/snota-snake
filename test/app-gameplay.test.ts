@@ -36,9 +36,11 @@ function serpentine(length: number): { key?: Key; cell: Cell }[] {
 }
 
 /**
- * Single-player, eating on every step along the serpentine path, with each
- * step taken exactly when it falls due. Checks the step comes no earlier
- * than `expectedStepMs(level)` and returns the level after each meal.
+ * Single-player, eating on every step along the serpentine path. The first
+ * step is observed (start timing is not characterized); every later step is
+ * checked to fall due exactly `expectedStepMs(level)` after the previous
+ * one, with frames landing on each due moment. Returns the level after
+ * each meal.
  */
 function eatAlongPath(
   app: App,
@@ -49,7 +51,10 @@ function eatAlongPath(
   app.queueFood(...path.map((entry) => entry.cell));
   app.press("1");
   const levels: string[] = [];
+  app.frameUntil(() => app.hud.score === "10");
+  levels.push(app.hud.level);
   for (const [index, entry] of path.entries()) {
+    if (index === 0) continue;
     if (entry.key) app.press(entry.key);
     const due = expectedStepMs(Number(app.hud.level));
     const before = app.hud.score;
@@ -259,13 +264,14 @@ describe("food, score and level", () => {
       { x: 5, y: 6 },
     );
     app.press("2");
-    app.step(4);
-    expect(app.hud.level).toBe("1");
-    app.step();
-    expect(app.hud.level).toBe("2");
+    // Step 5 is the first observable one; 1 ms frames put a frame exactly
+    // on its due moment. Steps 6-9 then each fall due 109 ms (level 2) later,
+    // and each frame below lands on that moment.
+    app.frameUntil(() => app.hud.level === "2");
     expect(app.topHud.level).toBe("2");
-    app.step(4);
-    // Both snakes moved one cell per step, at level 2's 109 ms step.
+    for (let step = 6; step <= 9; step += 1) app.frame(109);
+    expect(app.hud.level).toBe("2");
+    // Both snakes moved one cell per step: the tenth meal raises the level.
     app.frame(108);
     expect(app.hud.level).toBe("2");
     app.frame(1);

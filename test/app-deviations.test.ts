@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type App, bootApp, disposeApps, INPUT_MODE_KEY } from "./harness";
 import {
+  FAR,
   onePlayerDiesOnOwnBody,
   redWinsRound,
   startOnePlayer,
@@ -214,6 +215,52 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
   }
 });
 
+describe("deviation: a focused control gets Enter/Space, and the key acts once", () => {
+  for (const [name, key] of KEYS) {
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name} on a focused Next round starts the next round exactly once`, () => {
+      const app = bootApp();
+      app.queueFood(FAR);
+      app.press("2");
+      redWinsRound(app);
+      app.focus(app.overlayPrimary());
+      app.queueFood(...RED_ROW);
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.hud.score).toBe("1-0");
+      expect(app.focused).toBeNull();
+      expectRoundStartedOnce(app);
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name} on a focused Try again starts a new round exactly once`, () => {
+      const app = startOnePlayer({}, AHEAD);
+      onePlayerDiesOnOwnBody(app);
+      app.focus(app.overlayPrimary());
+      // A second start would use up (6,14) and place the food at (20,0)
+      // instead, so the first step would eat nothing.
+      app.queueFood(AHEAD, { x: 20, y: 0 });
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      app.step();
+      expect(app.hud.score).toBe("10");
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name} on a focused Continue resumes once and clears focus`, () => {
+      const app = startOnePlayer({}, AHEAD);
+      app.step();
+      app.press("Escape");
+      app.focus(app.button("Continue"));
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.hud.score).toBe("10");
+      expect(app.focused).toBeNull();
+    });
+  }
+});
+
 describe("deviation: ?players= is no longer stripped", () => {
   // Switches to passing in Step 8 (input.ts and thin main.ts).
   it.fails("leaves ?players= and the rest of the URL in the address bar", () => {
@@ -228,17 +275,18 @@ describe("deviation: ?players= is no longer stripped", () => {
 describe("deviation: resuming does not advance a step", () => {
   // Switches to passing in Step 8 (input.ts and thin main.ts).
   it.fails("resumes frozen at the paused instant, keeping the part of the step already elapsed", () => {
-    // Food two cells ahead: the first step (at 116 ms) reaches (6,14), the
-    // second, which eats, is due 116 ms later.
-    const app = startOnePlayer({}, { x: 7, y: 14 });
-    app.frame(116);
+    // The first step is observed as a meal at (6,14); the second, which
+    // eats (7,14), is due 116 ms after it.
+    const app = startOnePlayer({}, AHEAD);
+    app.queueFood({ x: 7, y: 14 });
+    app.frameUntil(() => app.hud.score === "10");
     app.frame(50); // 50 ms into the second step
     app.press("Escape");
     app.frame(5000); // paused
     app.press("Enter");
     app.frame(16); // first frame after resuming: 66 ms of the step remain
-    expect(app.hud.score).toBe("0");
-    app.frame(70); // the remaining 66 ms have passed; a full fresh step (116 ms) has not
     expect(app.hud.score).toBe("10");
+    app.frame(70); // the remaining 66 ms have passed; a full fresh step (116 ms) has not
+    expect(app.hud.score).toBe("20");
   });
 });

@@ -7,6 +7,7 @@ import {
   disposeApps,
   INPUT_MODE_KEY,
   KEYBOARD_QUERY,
+  normalizeMarkup,
   STANDALONE_QUERY,
   UA,
 } from "./harness";
@@ -19,7 +20,7 @@ afterEach(() => {
 describe("boot", () => {
   it("booted markup matches the snapshot", () => {
     const app = bootApp();
-    expect(app.$("#app").innerHTML).toMatchSnapshot();
+    expect(normalizeMarkup(app.$("#app"))).toMatchSnapshot();
   });
 
   it("boots to the start screen in single-player mode with the overlay hidden", () => {
