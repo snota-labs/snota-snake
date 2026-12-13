@@ -1,5 +1,5 @@
 import "./styles.css";
-import { branding } from "./config";
+import { mountDom } from "./dom";
 import type { Cell, Direction, PlayerIndex, TurnSide } from "./game-logic";
 import * as core from "./game-logic";
 import { computeDrawCommands, paint } from "./render";
@@ -11,120 +11,31 @@ import {
   setInputMode,
 } from "./storage";
 
-document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
-  <main class="shell" data-mode="one" data-screen="start">
-    <a class="home-link" href="${branding.homeHref}">${branding.title}</a>
-
-    <section class="start-screen" aria-label="Choose game mode">
-      <div class="input-mode-toggle" role="group" aria-label="Control type">
-        <button type="button" data-input-choice="touch">Phone/tablet</button>
-        <button type="button" data-input-choice="keyboard">Desktop/laptop</button>
-      </div>
-      <div class="start-card">
-        <h1>${branding.title}</h1>
-        <div class="start-actions">
-          <button class="start-button continue-button" type="button">Continue</button>
-          <button class="start-button" data-start-mode="one" type="button">1 player</button>
-          <button class="start-button" data-start-mode="two" type="button">2 player</button>
-        </div>
-        <p class="ios-install-note">Tip: To add this to your Home Screen, tap Share, Add to Home Screen, leave Open as Web App on, then tap Add.</p>
-      </div>
-    </section>
-
-    <section class="player-panel player-panel-top" aria-label="Player two controls">
-      <button class="menu-button" type="button">Menu</button>
-      <div class="scores">
-        <span class="score-tile"><span class="score-label" id="topScoreLabel">P2</span><strong id="topScore">0</strong></span>
-        <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="topLevel">1</strong></span>
-        <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="topBest">0</strong></span>
-      </div>
-      <section class="turn-controls" aria-label="Player two turn controls">
-        <button class="turn-button" data-player="1" data-turn="left" type="button" aria-label="Player two turn left">Left</button>
-        <button class="turn-button" data-player="1" data-turn="right" type="button" aria-label="Player two turn right">Right</button>
-      </section>
-    </section>
-
-    <section class="stage" aria-label="Snake game">
-      <canvas id="board" width="630" height="630" aria-label="Snake board"></canvas>
-      <div class="overlay hidden" id="overlay">
-        <div class="overlay-actions overlay-actions-top" aria-label="Player two round actions">
-          <button class="overlay-primary" type="button">Next round</button>
-          <button class="overlay-menu" type="button">Menu</button>
-        </div>
-        <div class="overlay-message">
-          <p id="overlayTitle">Game over</p>
-          <p class="overlay-score" id="overlayScore"></p>
-        </div>
-        <div class="overlay-actions overlay-actions-bottom" aria-label="Player one round actions">
-          <button class="overlay-primary" type="button">Try again</button>
-          <button class="overlay-menu" type="button">Menu</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="player-panel player-panel-bottom" aria-label="Player one controls">
-      <button class="menu-button" type="button">Menu</button>
-      <div class="scores">
-        <span class="score-tile"><span class="score-label" id="bottomScoreLabel">Score</span><strong id="bottomScore">0</strong></span>
-        <span class="score-tile level-tile"><span class="score-label">Level</span><strong id="bottomLevel">1</strong></span>
-        <span class="score-tile best-tile"><span class="score-label">Best</span><strong id="bottomBest">0</strong></span>
-      </div>
-      <section class="turn-controls" aria-label="Player one turn controls">
-        <button class="turn-button" data-player="0" data-turn="left" type="button" aria-label="Player one turn left">Left</button>
-        <button class="turn-button" data-player="0" data-turn="right" type="button" aria-label="Player one turn right">Right</button>
-      </section>
-    </section>
-
-    <div class="keyboard-help keyboard-help-p2" aria-label="Player two uses W A S D">
-      <span class="key-cluster key-cluster-wasd" aria-hidden="true">
-        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-      </span>
-    </div>
-    <div class="keyboard-help keyboard-help-p1" aria-label="Player one uses the arrow keys">
-      <span class="key-cluster key-cluster-arrows" aria-hidden="true">
-        <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
-      </span>
-    </div>
-  </main>
-`;
-
-const shell = document.querySelector<HTMLElement>(".shell")!;
-const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
+const nodes = mountDom(document.querySelector<HTMLDivElement>("#app")!);
+const {
+  shell,
+  canvas,
+  bottomScoreLabel,
+  topScoreLabel,
+  bottomScore: bottomScoreNode,
+  topScore: topScoreNode,
+  bottomLevel: bottomLevelNode,
+  topLevel: topLevelNode,
+  bottomBest: bottomBestNode,
+  topBest: topBestNode,
+  overlay,
+  overlayTitle,
+  overlayScore,
+  overlayPrimaryButtons,
+  overlayMenuButtons,
+  startButtons,
+  continueButton,
+  menuButtons,
+  turnButtons,
+  iosInstallNote,
+  inputModeButtons,
+} = nodes;
 const context = canvas.getContext("2d")!;
-const bottomScoreLabel =
-  document.querySelector<HTMLElement>("#bottomScoreLabel")!;
-const topScoreLabel = document.querySelector<HTMLElement>("#topScoreLabel")!;
-const bottomScoreNode = document.querySelector<HTMLElement>("#bottomScore")!;
-const topScoreNode = document.querySelector<HTMLElement>("#topScore")!;
-const bottomLevelNode = document.querySelector<HTMLElement>("#bottomLevel")!;
-const topLevelNode = document.querySelector<HTMLElement>("#topLevel")!;
-const bottomBestNode = document.querySelector<HTMLElement>("#bottomBest")!;
-const topBestNode = document.querySelector<HTMLElement>("#topBest")!;
-const overlay = document.querySelector<HTMLElement>("#overlay")!;
-const overlayTitle = document.querySelector<HTMLElement>("#overlayTitle")!;
-const overlayScore = document.querySelector<HTMLElement>("#overlayScore")!;
-const overlayPrimaryButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>(".overlay-primary"),
-];
-const overlayMenuButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>(".overlay-menu"),
-];
-const startButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>(".start-button"),
-];
-const continueButton =
-  document.querySelector<HTMLButtonElement>(".continue-button")!;
-const menuButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>(".menu-button"),
-];
-const turnButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>(".turn-button"),
-];
-const iosInstallNote =
-  document.querySelector<HTMLElement>(".ios-install-note")!;
-const inputModeButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>("[data-input-choice]"),
-];
 const keyboardInputQuery = window.matchMedia(
   "(hover: hover) and (pointer: fine)",
 );
