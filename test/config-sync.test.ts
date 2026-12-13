@@ -60,9 +60,9 @@ describe("index.html matches config.ts", () => {
     expect(meta("description")).toBe(branding.description);
   });
 
-  // Deliberate deviation: the two theme colours collapse to one. Switches to
-  // passing in Step 4, with the collapse.
-  it.fails("theme-color is the theme colour", () => {
+  // Deliberate deviation: the two theme colours, which had drifted apart
+  // (#111827 here, #101318 in the manifest), collapse to one.
+  it("theme-color is the theme colour", () => {
     expect(meta("theme-color")).toBe(themeColor);
   });
 
