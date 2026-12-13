@@ -57,6 +57,14 @@ describe("computeDrawCommands", () => {
     expect(commands[1]).toMatchObject({ kind: "cell", role: "food" });
   });
 
+  it("keeps drawing the final board behind the game-over result", () => {
+    const state: GameState = { ...started("two"), screen: "gameOver" };
+    const commands = computeDrawCommands(state);
+    expect(cells(commands).filter((c) => c.role === "food")).toHaveLength(1);
+    expect(snakeCells(commands, 0)).toHaveLength(3);
+    expect(snakeCells(commands, 1)).toHaveLength(3);
+  });
+
   it("keeps drawing the game behind the menu", () => {
     const commands = computeDrawCommands(pause(started("two")));
     expect(snakeCells(commands, 0).length).toBeGreaterThan(0);

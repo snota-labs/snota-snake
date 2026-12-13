@@ -1422,12 +1422,20 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 6. `render.ts`
 
-- [ ] Split into a function that turns state into draw commands, with colours
+- [x] Split into a function that turns state into draw commands, with colours
       from `config.ts` (the board gradient and grid colours left in
       `main.ts` by Step 4 go there too, or are kept as named painter design
       constants), and a thin painter that reproduces today's look
       (gradient, grid, glow, rounded cells). Render unit tests.
-- [ ] Headless check against prod: same board appearance in both modes.
+- [x] Headless check against prod: same board appearance in both modes.
+      *Done at `b4e8d3e` plus a game-over render test. Commands: `board`,
+      then food, then each active snake head-first, colours from
+      `config.ts`; `paint(ctx, commands, width, height)`. Board gradient
+      and grid colours are named painter design constants in `render.ts`
+      (styling only, one copy). Deterministic headless comparison (scripted
+      `Math.random`, manual frame clock) is pixel-identical to prod for
+      start, single-player and two-player in both layouts; Step 5's build
+      was too.*
 
 ### Step 7. `dom.ts`
 
