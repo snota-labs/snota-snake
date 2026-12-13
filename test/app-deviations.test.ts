@@ -273,8 +273,8 @@ describe("deviation: ?players= is no longer stripped", () => {
 });
 
 describe("deviation: resuming does not advance a step", () => {
-  // Switches to passing in Step 8 (input.ts and thin main.ts).
-  it.fails("resumes frozen at the paused instant, keeping the part of the step already elapsed", () => {
+  // Switched to passing in Step 8 (input.ts and thin main.ts).
+  it("resumes frozen at the paused instant, keeping the part of the step already elapsed", () => {
     // The first step is observed as a meal at (6,14); the second, which
     // eats (7,14), is due 116 ms after it.
     const app = startOnePlayer({}, AHEAD);

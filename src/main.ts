@@ -21,7 +21,15 @@ let detectedInputMode = detectInputPresentation(window, (mode) => {
 applyInputMode();
 let state: core.GameState = core.initialState(Math.random);
 let best = getBest();
-let lastTick = 0;
+// Step timing (DESIGN.md → Core surface → Time). All times are rAF timestamps.
+/** When the last step ran; -Infinity makes a new round's first step due on the next frame. */
+let lastStep = -Infinity;
+/** The timestamp of the most recent frame. */
+let lastFrame = 0;
+/** How far into the current step play was when it was paused. */
+let pausedElapsed = 0;
+/** Set on resume: the next frame re-bases `lastStep` so this much of the step has elapsed. */
+let pendingRebase: number | null = null;
 
 dom.setIosInstallNoteVisible(shouldShowIosInstallNote());
 dom.updateHud(state, best);
@@ -58,9 +66,14 @@ function dispatch(command: Command) {
 }
 
 function loop(time: number) {
-  if (state.screen === "playing" && time - lastTick >= core.stepMs(state)) {
+  lastFrame = time;
+  if (pendingRebase !== null) {
+    lastStep = time - pendingRebase;
+    pendingRebase = null;
+  }
+  if (state.screen === "playing" && time - lastStep >= core.stepMs(state)) {
     tick();
-    lastTick = time;
+    lastStep = time;
   }
 
   draw();
@@ -89,21 +102,32 @@ function draw() {
 
 function startNextRound() {
   state = core.nextRound(state, best, Math.random);
-  lastTick = 0;
+  startStepTiming();
   dom.setOverlayVisible(false);
   dom.updateHud(state, best);
 }
 
 function startGame(mode: core.Mode) {
   state = core.startGame(state, mode, best, Math.random);
-  lastTick = 0;
+  startStepTiming();
   dom.setOverlayVisible(false);
   dom.updateHud(state, best);
+}
+
+/** A new round's first step falls due on the next frame. */
+function startStepTiming() {
+  lastStep = -Infinity;
+  pendingRebase = null;
 }
 
 function showMenuScreen() {
   const paused = core.pause(state);
   if (paused === state) return;
+  if (state.screen === "playing") {
+    // Resumed but not yet re-based by a frame: the step is where it was.
+    pausedElapsed = pendingRebase ?? lastFrame - lastStep;
+    pendingRebase = null;
+  }
   state = paused;
   dom.setOverlayVisible(false);
   dom.updateHud(state, best);
@@ -113,7 +137,7 @@ function continueGame() {
   const resumed = core.resume(state);
   if (resumed === state) return;
   state = resumed;
-  lastTick = 0;
+  if (state.screen === "playing") pendingRebase = pausedElapsed;
   dom.setOverlayVisible(state.screen === "gameOver");
   dom.updateHud(state, best);
 }
