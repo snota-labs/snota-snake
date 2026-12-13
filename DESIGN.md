@@ -62,7 +62,9 @@ changing whichever of the two loses; resuming a paused game no longer
 advances the game by one step before play continues; and when browser
 storage is unavailable or refuses writes the game still runs, just without
 remembering anything (today the app fails to start, and a refused write
-mid-game freezes play).
+mid-game freezes play); and a URL under the app's path other than its root
+and its own files gets a plain "not found", online and offline (today any
+such path loads the app).
 
 ### Functional requirements
 
@@ -1085,7 +1087,7 @@ how each step is checked, and the test harness's contract with the app.
   container. Checks of preview and prod go to the origin server directly
   (as `curl --resolve` does), still through Caddy and TLS, so Cloudflare's
   bot challenge doesn't interfere; the Cloudflare path is Nils' devtools
-  check in Step 11. It drives the app, plays a
+  check in Step 11. The headless check drives the app, plays a
   few moves of each mode in each layout, and looks at the screenshots. This
   is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
@@ -1137,8 +1139,8 @@ on it.
   SHA-tagged image and `compose.yaml` pinned to that tag. The Caddy route
   stays as it is. Keep the previously deployed image. **Rollback** means
   pointing `compose.yaml` back at that tag and running `up -d`. After each
-  deploy: purge Cloudflare's cache for `/snake/` (by whoever holds zone
-  access), the container is up with clean logs, a direct-origin `curl` gets
+  deploy, first: **Nils** (or Zoidberg, which holds a zone token) purges
+  Cloudflare's cache for `/snake/`. Then: the container is up with clean logs, a direct-origin `curl` gets
   200 for `/snake/`, and a headless check passes.
 - **Devices.** Preview is its own origin, so it shares no stored data or
   service worker with prod, and any device can be used for it.
@@ -1200,6 +1202,11 @@ controls:
   meal, so the scripted sequence lines up across the rewrite.
 - `canvas.getContext("2d")`: a no-op sink. Draw output is not asserted here.
 - `Element.setPointerCapture` and pointer events, which jsdom lacks.
+- Focus and native activation, which jsdom lacks: the harness sets focus
+  with `focus()` (as Chromium and Firefox do on click), and models a
+  button's native activation (Enter on keydown, Space on keyup, a click
+  only if the key's default wasn't prevented). `document.activeElement` is
+  observed.
 
 Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
@@ -1353,17 +1360,25 @@ instance can reach it. Steps
       become keyboard-operable: Enter and Space on a focused turn button
       each produce one turn during play, despite the global key handling
       (which today blocks Space's default action), and one pointer press
-      still produces exactly one turn. The tests send the keys themselves,
-      not just a click. Unit tests. Because jsdom doesn't turn a key on a
-      button into a click, the headless check confirms in Chromium that
-      Enter and Space each give exactly one turn, not two.
+      still produces exactly one turn. The tests send the keys through the
+      harness's native-activation model, so a double turn shows. Unit
+      tests. The headless check, in the Phone/tablet layout (the keyboard
+      layout hides the turn controls), confirms in Chromium that Enter and
+      Space each give exactly one turn, not two.
 - [ ] Every screen change clears keyboard focus. Enter/Space then do the
       screen's shortcut; once the user focuses a control, that control gets
-      the key. Tests, each with both Enter and Space: click "1 player",
-      Escape, key → the round resumes; at game over with nothing focused,
-      key → next round, tally kept; Tab to "Menu" at game over, key → menu,
-      once. The headless check confirms the same in Chromium, each firing
-      exactly once.
+      the key. Tests, each with both Enter and Space, each asserting focus is
+      cleared after every screen change and that each action fires once:
+      - focus and activate "1 player", Escape, key → the round resumes;
+      - focus and activate "2 player", end the round, key → next round,
+        tally kept (today Enter here also clicks the hidden button and
+        resets the tally);
+      - focus "Menu" at game over, key → menu;
+      - focus "Menu" during play (keyboard layout, one player), key → menu.
+
+      Those that behave the same today are ordinary characterization tests
+      apart from the focus-cleared assertion, which is what makes them fail
+      today. The headless check confirms the same in Chromium.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
@@ -1406,13 +1421,13 @@ instance can reach it. Steps
         manually. Speed and input responsiveness feel like prod.
   - [ ] Accessibility: a keyboard-only pass through every screen on desktop
         Chrome, Safari and Firefox. Enter and Space on a focused turn button
-        each give exactly one turn. The Step 8 focus cases behave as
+        (Phone/tablet layout) each give exactly one turn. The Step 8 focus cases behave as
         specified, with each key firing once. (Safari only Tabs to buttons
         with "Press Tab to highlight each item" on.) Focus is always
         visible. Accessible names make sense in the browser's accessibility
         tree.
   - [ ] Deviations as specified: keyboard turns, focus cleared on screen
-        change, `?players=` kept in the
+        change (including Menu during play), `?players=` kept in the
         URL, resume without a jump, one theme colour.
   - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
         runs offline once cached. Publish another preview build that visibly
@@ -1443,10 +1458,9 @@ instance can reach it. Steps
       status checks pass under `/snake/`, the unknown paths are 404 and
       nothing redirects outside `/snake/`.
 - [ ] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
-      desktop browser's devtools:
-      `index.html`, `sw.js`, the manifest and an icon arrive with the
-      no-cache headers,
-      not served stale from Cloudflare's cache.
+      fresh private window's devtools: `index.html`, `sw.js`, the manifest
+      and an icon arrive with the no-cache headers, not served stale from
+      Cloudflare's cache (`cf-cache-status`).
 - [ ] **Nils**, on the existing-install device:
   - [ ] the update applies without a prompt (it may take a relaunch);
   - [ ] it is still the same installed app: same home-screen entry, launches
