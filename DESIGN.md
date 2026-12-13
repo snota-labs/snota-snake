@@ -1402,12 +1402,23 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 5. Pure core: `game-logic.ts`
 
-- [ ] Build the core per Design Overview → [Core surface](#core-surface).
+- [x] Build the core per Design Overview → [Core surface](#core-surface).
       `tick` is rewritten as a function from state to new state (Design
       Overview Cons). The tuning constants move with it.
-- [ ] Core unit tests per [Testing approach](#testing-approach).
-- [ ] `main.ts` drives game state only through the core. Rendering and DOM
+- [x] Core unit tests per [Testing approach](#testing-approach).
+- [x] `main.ts` drives game state only through the core. Rendering and DOM
       code stay inline for now. Headless check.
+      *Done at `b3f012e` plus review tests. API: `initialState`,
+      `startGame`, `nextRound`, `pause`, `resume`, `queueDirection`, `turn`,
+      `tick` (all state→state, random injected), queries `stepMs`,
+      `activeSnakes`, `roundStarted`, `wrap`; tuning constants exported.
+      `main.ts` holds one reference to the immutable state. The previous
+      best passed at round start is the in-memory best, as today.
+      `queueDirection` stays unguarded by screen (today's behaviour; only
+      on-screen turn controls must be inert outside play, enforced in
+      `turn`). Review mutation run: 28 of 34 caught, then the level-persist,
+      level-on-death and `roundStarted` gaps got tests; the other three are
+      unobservable. Headless check passed.*
 
 ### Step 6. `render.ts`
 

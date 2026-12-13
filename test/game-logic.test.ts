@@ -330,6 +330,42 @@ describe("level and speed", () => {
     expect(next.level).toBe(2); // 20 + 30
   });
 
+  it("the level and step time persist on later steps without a meal", () => {
+    const state = playing(
+      "one",
+      { snakes: [{ ...playing().snakes[0], score: 40 }, playing().snakes[1]] },
+      { x: 6, y: 14 },
+    );
+    const leveled = tick(state, scripted(FAR));
+    expect(leveled.level).toBe(2);
+    const later = ticks(leveled, 2);
+    expect(later.level).toBe(2);
+    expect(stepMs(later)).toBe(109);
+  });
+
+  it("the round's level is kept on the step that ends it", () => {
+    const state = playing("one", {
+      level: 3,
+      snakes: [
+        snake(
+          [
+            [5, 5],
+            [6, 5],
+            [6, 6],
+            [5, 6],
+            [4, 6],
+          ],
+          "down",
+          100,
+        ),
+        playing().snakes[1],
+      ],
+    });
+    const ended = tick(state, noRandom);
+    expect(ended.screen).toBe("gameOver");
+    expect(ended.level).toBe(3);
+  });
+
   it("a new round restarts the level", () => {
     const state = { ...playing(), level: 4 };
     expect(nextRound(state, 0, scripted(FAR)).level).toBe(1);
@@ -772,6 +808,32 @@ describe("screen flow", () => {
     expect(roundStarted(one)).toBe(true);
     const two = startGame(initialState(scripted(FAR)), "two", 0, scripted(FAR));
     expect(two.mode).toBe("two");
+  });
+
+  it("a round counts as started on every screen after the first start", () => {
+    const started = playing();
+    expect(roundStarted(pause(started))).toBe(true);
+    const over = tick(
+      playing("one", {
+        snakes: [
+          snake(
+            [
+              [5, 5],
+              [6, 5],
+              [6, 6],
+              [5, 6],
+              [4, 6],
+            ],
+            "down",
+          ),
+          playing().snakes[1],
+        ],
+      }),
+      noRandom,
+    );
+    expect(over.screen).toBe("gameOver");
+    expect(roundStarted(over)).toBe(true);
+    expect(roundStarted(pause(over))).toBe(true);
   });
 
   it("nothing advances outside play", () => {
