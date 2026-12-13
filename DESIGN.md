@@ -1222,7 +1222,9 @@ Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `localStorage`. Each test gets its own window (Vitest's jsdom environment
 gives one per file by default, so the harness creates them), so no
 listener, animation frame or `<html>` attribute from an earlier app
-instance can reach it. Steps
+instance can reach it. The harness loads `src/`'s modules itself, one
+evaluation per window, so app modules import only each other and
+stylesheets, and don't use `import.meta`. Steps
 3–8 must keep this contract, so the suite can run unchanged.
 
 ### Step 1. Tooling, CI, repo protection, prod at `main`
