@@ -1219,7 +1219,11 @@ controls:
 
 Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
-`localStorage`. Each test gets its own window (Vitest's jsdom environment
+`localStorage`. Start timing is pinned loosely, as today's behaviour: a
+round's first step falls due no later than one step interval after the
+last frame before the start input (today, on the very next frame). Exact
+step timing is asserted only after a step has been observed. Each test gets
+its own window (Vitest's jsdom environment
 gives one per file by default, so the harness creates them), so no
 listener, animation frame or `<html>` attribute from an earlier app
 instance can reach it. The harness loads `src/`'s modules itself, one

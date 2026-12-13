@@ -289,9 +289,11 @@ export class App {
   /**
    * Current manual-clock time, the timestamp passed to the last frame. It
    * starts at a realistic, large value, as rAF timestamps are in a browser.
-   * When the first step after a round start falls due is not characterized:
-   * tests that measure step timing first observe a step (`frameUntil`) and
-   * measure from that frame.
+   * Start timing is pinned only loosely, as current behaviour: a round's first
+   * step falls due no later than one step interval after the last frame
+   * before the start input (today it falls due on the very next frame), so
+   * the first 200 ms `step()` after a start moves the snake. Exact step
+   * timing is measured only after a step has been observed (`frameUntil`).
    */
   now = 10_000;
 
@@ -607,7 +609,9 @@ export class App {
    * Presses and releases a key on the focused element (or the body), with a
    * button's native activation: Enter clicks after keydown unless its default
    * was prevented; Space clicks on keyup unless keydown's or keyup's default
-   * was prevented. The click goes to the keydown target, with detail 0.
+   * was prevented. The click goes to the keydown target, with detail 0;
+   * Space's click happens only if that target still has focus at keyup
+   * (browsers send keyup to the newly focused element).
    */
   press(key: string) {
     const target = this.document.activeElement ?? this.document.body;
@@ -622,6 +626,7 @@ export class App {
       key === " " &&
       !keydown.defaultPrevented &&
       !keyup.defaultPrevented &&
+      this.document.activeElement === target &&
       this.activates(target)
     ) {
       this.click(target, 0);
@@ -647,15 +652,16 @@ export class App {
   }
 
   /**
-   * A pointer press: pointerdown (focusing, as Chromium does), pointerup,
+   * A pointer press: pointerdown (focusing, as Chromium does, unless
+   * pointerdown's default was prevented), pointerup,
    * click with detail 1. Models a press on an enabled button only: on a
    * disabled one it still sends the pointer events but no focus or click,
    * which is not checked against any browser.
    */
   tap(target: HTMLElement) {
     const point = { x: 10, y: 10 };
-    this.pointer(target, "pointerdown", point);
-    if (this.activates(target)) target.focus();
+    const down = this.pointer(target, "pointerdown", point);
+    if (!down.defaultPrevented && this.activates(target)) target.focus();
     this.pointer(target, "pointerup", point);
     if (this.activates(target)) this.click(target, 1);
   }
