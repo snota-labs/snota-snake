@@ -47,11 +47,14 @@ a deliberate deviation rather than left to be mistaken for a regression.
 
 Except where a deviation is recorded below as deliberate, the reworked version
 must match current behaviour. Deliberate deviations this round: controls that
-can take keyboard focus become operable from the keyboard, and Enter or
-Space on a focused control activates that control rather than a global
-shortcut (today Enter/Space on the pause screen always resume, and
-Enter/Space on game over always start the next round, whatever has focus);
-the `?players=`
+can take keyboard focus become operable from the keyboard; every screen
+change clears keyboard focus, and Enter or Space then does the new screen's
+shortcut until the user moves focus to a control, which from then on gets
+the key itself (today focus survives screen changes, including onto hidden
+controls; on the pause screen Enter/Space always resume; on game over
+Enter/Space start the next round, and Enter also activates whatever
+control has focus, hidden or not; Space on a focused control during play
+does nothing); the `?players=`
 URL parameter is no longer stripped from the address bar (nothing reads it to
 select a mode today, so only the stripping is real behaviour); the two
 declared theme colours, which have drifted apart, collapse to one value —
@@ -234,12 +237,10 @@ mid-game freezes play).
 - Every control keeps a meaningful accessible name, and keyboard focus stays
   visibly indicated.
 - Any control that can take keyboard focus can be operated from the keyboard,
-  and Enter or Space on it activates that control. Global Enter/Space
-  shortcuts apply only when no control on the screen currently shown has
-  focus; a control on a hidden screen never takes a key. This is a deliberate
-  deviation: the on-screen turn controls cannot be operated from the
-  keyboard today, and the global shortcuts override focused controls on the
-  pause and game-over screens.
+  and Enter or Space on it activates that control. Every screen change
+  clears keyboard focus; until the user moves focus to a control, Enter and
+  Space do the current screen's shortcut. This is a deliberate deviation
+  (see the list above).
 
 **Browser/device compatibility:**
 
@@ -1078,9 +1079,13 @@ how each step is checked, and the test harness's contract with the app.
 - **Who.** Items marked **Nils** need Nils, on real devices. Everything else
   is the agent's. The agent has no browser of its own, so its browser checks
   ("headless check" below) run in a throwaway headless Chromium container
-  started for the check and removed afterwards. It reaches the app at
-  `localhost`, so service workers register (they need a secure context),
-  and "network off" means stopping the app's container. It drives the app, plays a
+  started for the check and removed afterwards, on host networking. Local
+  checks reach the app at `localhost`, so service workers register (they
+  need a secure context), and "network off" means stopping the app's
+  container. Checks of preview and prod go to the origin server directly
+  (as `curl --resolve` does), still through Caddy and TLS, so Cloudflare's
+  bot challenge doesn't interfere; the Cloudflare path is Nils' devtools
+  check in Step 11. It drives the app, plays a
   few moves of each mode in each layout, and looks at the screenshots. This
   is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
@@ -1099,7 +1104,7 @@ how each step is checked, and the test harness's contract with the app.
   | Theme colours collapse to one value | Step 4 (config sync test) | Step 4 |
   | Game stays playable when storage is unavailable at boot, or refuses a write mid-game (best-score update, layout override) | Step 2 | Step 4 |
   | On-screen turn controls operable from the keyboard | Step 2 | Step 8 |
-  | Enter/Space on a focused control activate it, not a global shortcut (pause, game over) | Step 2 | Step 8 |
+  | Screen changes clear focus; Enter/Space then do the screen's shortcut, and a control the user focuses gets the key (pause, game over, Menu during play) | Step 2 | Step 8 |
   | `?players=` no longer stripped | Step 2 | Step 8 |
   | Resume doesn't advance a step | Step 2 | Step 8 |
 
@@ -1132,8 +1137,9 @@ on it.
   SHA-tagged image and `compose.yaml` pinned to that tag. The Caddy route
   stays as it is. Keep the previously deployed image. **Rollback** means
   pointing `compose.yaml` back at that tag and running `up -d`. After each
-  deploy: the container is up with clean logs, a direct-origin `curl` gets 200
-  for `/snake/`, and a headless check passes.
+  deploy: purge Cloudflare's cache for `/snake/` (by whoever holds zone
+  access), the container is up with clean logs, a direct-origin `curl` gets
+  200 for `/snake/`, and a headless check passes.
 - **Devices.** Preview is its own origin, so it shares no stored data or
   service worker with prod, and any device can be used for it.
   - **Existing-install device:** the iPhone holding the long-lived prod
@@ -1274,10 +1280,12 @@ instance can reach it. Steps
       identity check, and `start_url` and `scope` must still be `"."`.
 - [ ] Docker image from a fresh clone, with nothing in front of it. Headers
       are as `nginx.conf` defines (no-cache for `index.html`, `icons/`, the
-      manifest and the service worker; immutable for `assets/`; the manifest
-      content type). The root, with and without `?players=2`, is 200. Unknown
-      paths at each depth (`/foo`, `/foo/`, `/foo/bar`, `/foo/bar/`) and the
-      directories without a trailing slash (`/assets`, `/icons`) are 404,
+      manifest and the service worker, checked on `/` and `/?players=2` too;
+      immutable for `assets/`; the manifest content type). The root, with
+      and without `?players=2`, is 200. Unknown paths at each depth (`/foo`,
+      `/foo/`, `/foo/bar`, `/foo/bar/`) and the asset directories with and
+      without a trailing slash (`/assets`, `/assets/`, `/icons`, `/icons/`)
+      are 404,
       never a redirect. Headless check: the game is playable. With the
       service worker active, `/foo` and `/foo/bar/` give the 404 while the
       network is on and the browser's offline error while it is off, never
@@ -1349,13 +1357,13 @@ instance can reach it. Steps
       not just a click. Unit tests. Because jsdom doesn't turn a key on a
       button into a click, the headless check confirms in Chromium that
       Enter and Space each give exactly one turn, not two.
-- [ ] Global Enter/Space shortcuts apply only when no control on the
-      screen currently shown has focus, decided from app state, not CSS, so
-      a focused control on the pause and game-over screens gets its own
-      activation. A test covers the hidden-focus case: start two-player
-      with the keyboard, end a round, press Space with focus still on the
-      now-hidden "2 player" button; the next round starts and the tally is
-      kept. The headless check confirms each fires exactly once.
+- [ ] Every screen change clears keyboard focus. Enter/Space then do the
+      screen's shortcut; once the user focuses a control, that control gets
+      the key. Tests, each with both Enter and Space: click "1 player",
+      Escape, key → the round resumes; at game over with nothing focused,
+      key → next round, tally kept; Tab to "Menu" at game over, key → menu,
+      once. The headless check confirms the same in Chromium, each firing
+      exactly once.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
@@ -1376,8 +1384,10 @@ instance can reach it. Steps
 - [ ] Re-run Step 3's build-output and Docker image checks on the final
       build and image.
 - [ ] **Nils, upgrade rehearsal** on one iPhone, both in Safari and as a
-      home-screen app. Publish `33e1eb8` to preview, open it, play once so
-      there is a Best, and pick the non-default control type. Publish the
+      home-screen app. First remove any preview home-screen app and clear
+      the preview site's data in Safari. Publish `33e1eb8` to preview, add
+      it to the home screen, and in both Safari and the home-screen app play
+      once so there is a Best and pick the non-default control type. Publish the
       reviewed head over it. Then: the new build loads without a prompt, it
       is the same home-screen app, the stored values are kept, and with the
       network off it launches (and, in Safari, `?players=2` reloads).
@@ -1396,17 +1406,17 @@ instance can reach it. Steps
         manually. Speed and input responsiveness feel like prod.
   - [ ] Accessibility: a keyboard-only pass through every screen on desktop
         Chrome, Safari and Firefox. Enter and Space on a focused turn button
-        each give exactly one turn, and on a focused control at pause and
-        game over exactly one activation, including the hidden-focus case
-        from Step 8. Focus is always
+        each give exactly one turn. The Step 8 focus cases behave as
+        specified, with each key firing once. (Safari only Tabs to buttons
+        with "Press Tab to highlight each item" on.) Focus is always
         visible. Accessible names make sense in the browser's accessibility
         tree.
-  - [ ] Deviations as specified: keyboard turns, focused controls win over
-        Enter/Space shortcuts, `?players=` kept in the
+  - [ ] Deviations as specified: keyboard turns, focus cleared on screen
+        change, `?players=` kept in the
         URL, resume without a jump, one theme colour.
   - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
         runs offline once cached. Publish another preview build that visibly
-        differs (a marker on a throwaway commit that is not merged), confirm
+        differs (a marker on a throwaway local commit, never pushed), confirm
         it applies without a prompt, then republish the reviewed head. The
         iOS install note appears in Safari and not in the installed app.
 - [ ] Fix whatever comes up on the branch, each fix with a test where one can
@@ -1432,7 +1442,8 @@ instance can reach it. Steps
 - [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header and
       status checks pass under `/snake/`, the unknown paths are 404 and
       nothing redirects outside `/snake/`.
-- [ ] **Nils**, through Cloudflare in a desktop browser's devtools:
+- [ ] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
+      desktop browser's devtools:
       `index.html`, `sw.js`, the manifest and an icon arrive with the
       no-cache headers,
       not served stale from Cloudflare's cache.
@@ -1450,8 +1461,8 @@ instance can reach it. Steps
 ### Step 12. Final reconciliation
 
 - [ ] Bring `DESIGN.md` in line with what was built: module table, core
-      surface, boot contract, testing strategy, CI and serving. Every box in
-      this plan is ticked.
+      surface, boot contract, testing strategy, CI and serving. Every box
+      before Step 12 is ticked.
 - [ ] README: how to run the checks.
 - [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
