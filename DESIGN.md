@@ -1227,19 +1227,27 @@ instance can reach it. Steps
 
 ### Step 1. Tooling, CI, repo protection, prod at `main`
 
-- [ ] Add Vitest (jsdom), Biome and the scripts for lint, format check,
+- [x] Add Vitest (jsdom), Biome and the scripts for lint, format check,
       typecheck, test, build and audit. Exclude today's source files from
       Biome, and let the test run pass with no tests, both until Step 2. The
       code being characterized stays byte-identical until then. Ignore
       `.claude/` (subagent worktrees) in git, Biome and Vitest.
-- [ ] Audit triage of whatever `npm audit` reports at that point, at any
+      *Done: `npm run check` runs them all. Markdown is also kept out of
+      Biome.*
+- [x] Audit triage of whatever `npm audit` reports at that point, at any
       severity, per Conventions → Audit advisories. Build-time-only ones go
       in a checked-in accepted list with their reason; the audit gate fails
       on anything not on it. Clearing those by refreshing the lockfile waits
       until Step 3, where the build output is checked.
-- [ ] One CI workflow on pull requests and on pushes to `main`. It runs every
+      *Done: `audit-accepted.json` (35 advisories, all build- or dev-server-only,
+      none from the workbox runtime packages that ship in `sw.js`);
+      `scripts/audit.mjs` also fails on stale entries. Adding the new tools
+      bumped three build-time packages in the lockfile; `dist/` was checked
+      byte-identical to `33e1eb8`'s build.*
+- [x] One CI workflow on pull requests and on pushes to `main`. It runs every
       check above and gives one stable check name for branch protection to
       require. Let it run once on PR #2, so the check name exists to select.
+      *Done: `.github/workflows/ci.yml`, check name `check`, green on PR #2.*
 - [ ] **Nils:** make `snota-labs/snota-snake` public, then protect `main`:
       changes only through a PR, and the CI check required, with no bypass
       for administrators. Beforehand, scan
