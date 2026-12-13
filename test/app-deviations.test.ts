@@ -33,6 +33,19 @@ function playsTwoMeals(app: App) {
   expect(app.errors).toEqual([]);
 }
 
+/** Five cells straight ahead of red's start, (6,14) to (10,14). */
+const RED_ROW = [6, 7, 8, 9, 10].map((x) => ({ x, y: 14 }));
+
+/**
+ * With RED_ROW queued before a two-player round starts, red eats five times
+ * and the shared level reaches 2. Had the round been started twice, the
+ * first start would have used up (6,14) and red would eat only four.
+ */
+function expectRoundStartedOnce(app: App) {
+  app.step(5);
+  expect(app.hud.level).toBe("2");
+}
+
 describe("deviation: storage unavailable or refusing writes", () => {
   // Switches to passing in Step 4 (config.ts and storage.ts).
   it.fails("boots and plays when localStorage is unavailable", () => {
@@ -112,6 +125,25 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
     });
 
     // Switches to passing in Step 8 (input.ts and thin main.ts).
+    it.fails(`${name}: tap 1 player (which focuses it), Escape, ${name} resumes the round once`, () => {
+      const app = bootApp();
+      app.queueFood(AHEAD);
+      app.tap(app.button("1 player"));
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      app.step();
+      expect(app.hud.score).toBe("10");
+      app.press("Escape");
+      expect(app.screen).toBe("menu");
+      expect(app.focused).toBeNull();
+      app.press(key);
+      expect(app.screen).toBe("playing");
+      expect(app.focused).toBeNull();
+      // A fresh game (1 player activated as well) would have reset the score.
+      expect(app.hud.score).toBe("10");
+    });
+
+    // Switches to passing in Step 8 (input.ts and thin main.ts).
     it.fails(`${name}: activate focused 2 player, end the round, ${name} starts the next round keeping the tally`, () => {
       const app = bootApp();
       app.focus(app.button("2 player"));
@@ -121,10 +153,12 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       redWinsRound(app);
       expect(app.screen).toBe("gameOver");
       expect(app.focused).toBeNull();
+      app.queueFood(...RED_ROW);
       app.press(key);
       expect(app.screen).toBe("playing");
       expect(app.focused).toBeNull();
       expect(app.hud.score).toBe("1-0");
+      expectRoundStartedOnce(app);
     });
 
     // Switches to passing in Step 8 (input.ts and thin main.ts).
@@ -134,10 +168,12 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       app.press("Escape");
       expect(app.focused).toBeNull();
       app.focus(app.button("2 player"));
+      app.queueFood(...RED_ROW);
       app.press(key);
       expect([app.screen, app.mode]).toEqual(["playing", "two"]);
       expect(app.hud.score).toBe("0-0");
       expect(app.focused).toBeNull();
+      expectRoundStartedOnce(app);
     });
 
     // Switches to passing in Step 8 (input.ts and thin main.ts).
@@ -170,7 +206,9 @@ describe("deviation: screen changes clear focus; Enter/Space do the screen's sho
       expect(app.focused).toBeNull();
       app.press(key);
       expect(app.screen).toBe("playing");
-      app.step();
+      expect(app.focused).toBeNull();
+      // The first step after resuming lands within these two frames.
+      app.step(2);
       expect(app.hud.score).toBe("10");
     });
   }

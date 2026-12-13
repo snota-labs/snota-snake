@@ -385,6 +385,83 @@ describe("round end", () => {
     expect(app.overlay.title).toBe("Blue wins!");
   });
 
+  it("two-player: red running into its own body ends the round; blue wins", () => {
+    // Red eats (6,14) and (7,14), then turns up, left, down into itself.
+    const app = startTwoPlayer({}, { x: 6, y: 14 });
+    onePlayerDiesOnOwnBody(app);
+    expect(app.screen).toBe("gameOver");
+    expect(app.overlay).toEqual({
+      visible: true,
+      title: "Blue wins!",
+      score: "Red: 0 - Blue: 1",
+    });
+  });
+
+  it("two-player: blue running into its own body ends the round; red wins", () => {
+    // Blue eats (14,6) and (13,6), then turns up, right, down into itself.
+    const app = startTwoPlayer({}, { x: 14, y: 6 });
+    app.queueFood({ x: 13, y: 6 }, FAR);
+    app.step(2);
+    for (const key of ["w", "d", "s"]) {
+      expect(app.screen).toBe("playing");
+      app.press(key);
+      app.step();
+    }
+    expect(app.overlay).toEqual({
+      visible: true,
+      title: "Red wins!",
+      score: "Red: 1 - Blue: 0",
+    });
+  });
+
+  it("two-player: both snakes running into bodies on the same step is a draw", () => {
+    // Red eats on steps 1 and 3, blue on 2 and 4; both are then five long
+    // and loop into their own bodies, dying together on step 7.
+    const app = bootApp();
+    app.queueFood(
+      { x: 6, y: 14 },
+      { x: 13, y: 6 },
+      { x: 8, y: 14 },
+      { x: 11, y: 6 },
+      FAR,
+    );
+    app.press("2");
+    app.step(4);
+    for (const [red, blue] of [
+      ["ArrowUp", "w"],
+      ["ArrowLeft", "d"],
+      ["ArrowDown", "s"],
+    ]) {
+      expect(app.screen).toBe("playing");
+      app.press(red);
+      app.press(blue);
+      app.step();
+    }
+    expect(app.overlay).toEqual({
+      visible: true,
+      title: "Draw!",
+      score: "Red: 0 - Blue: 0",
+    });
+  });
+
+  it("two-player: heads swapping cells (crossing head-on) is a draw", () => {
+    // Red goes right to (10,14) then down; blue left to (10,6) then up. On
+    // step 11 red is at (10,20) heading down and blue at (10,0) heading up,
+    // adjacent across the wrap; on step 12 each enters the other's cell.
+    const app = startTwoPlayer();
+    app.step(5);
+    app.press("ArrowDown");
+    app.press("w");
+    app.step(6);
+    expect(app.screen).toBe("playing");
+    app.step();
+    expect(app.overlay).toEqual({
+      visible: true,
+      title: "Draw!",
+      score: "Red: 0 - Blue: 0",
+    });
+  });
+
   it("two-player: two heads entering the same cell is a draw, and no win is awarded", () => {
     const app = startTwoPlayer();
     drawRound(app);

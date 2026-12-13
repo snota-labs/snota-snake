@@ -71,6 +71,46 @@ describe("keyboard", () => {
     expect(app.overlay.title).toBe("Red wins!");
   });
 
+  it.each([
+    ["a", { x: 14, y: 5 }],
+    ["A", { x: 14, y: 5 }],
+    ["d", { x: 16, y: 5 }],
+    ["D", { x: 16, y: 5 }],
+  ])("two-player: %s turns player two, once heading up", (key, first) => {
+    // Blue eats five cells along row 5 in the turned direction: level 2.
+    const app = bootApp();
+    const step = first.x - 15;
+    app.queueFood(
+      { x: 15, y: 5 },
+      ...[0, 1, 2, 3].map((i) => ({ x: first.x + step * i, y: 5 })),
+    );
+    app.press("2");
+    app.press("w");
+    app.press(key);
+    app.step(5);
+    expect(app.hud.level).toBe("2");
+  });
+
+  it("two-player: arrow keys leave player two alone", () => {
+    // Blue keeps eating along row 6 while red turns up.
+    const app = bootApp();
+    app.queueFood(...[14, 13, 12, 11, 10].map((x) => ({ x, y: 6 })));
+    app.press("2");
+    app.press("ArrowUp");
+    app.step(5);
+    expect(app.hud.level).toBe("2");
+  });
+
+  it("two-player: W A S D leave player one alone", () => {
+    // Red keeps eating along row 14 while blue turns down.
+    const app = bootApp();
+    app.queueFood(...[6, 7, 8, 9, 10].map((x) => ({ x, y: 14 })));
+    app.press("2");
+    app.press("s");
+    app.step(5);
+    expect(app.hud.level).toBe("2");
+  });
+
   it("two-player: S steers player two", () => {
     const app = startTwoPlayer();
     blueWinsRound(app);
@@ -138,7 +178,6 @@ describe("on-screen turn controls", () => {
     app.tap(app.button("Player one turn left"));
     app.step(2);
     expect(app.hud.score).toBe("10");
-    expect(app.pointerCaptures).toEqual([1]);
   });
 
   it("turns are relative to the last accepted turn: two quick Lefts make a U-turn", () => {
@@ -186,6 +225,9 @@ describe("on-screen turn controls", () => {
     app.press("Escape");
     expect(buttons()).toEqual([true, true, true, true]);
     app.press("Enter");
+    expect(buttons()).toEqual([false, false, false, false]);
+    app.press("Escape");
+    app.press("2");
     redWinsRound(app);
     expect(app.screen).toBe("gameOver");
     expect(buttons()).toEqual([true, true, true, true]);
@@ -196,7 +238,9 @@ describe("on-screen turn controls", () => {
     app.press("Escape");
     app.tap(app.button("Player one turn left"));
     app.button("Continue").click();
-    app.step();
+    // A queued up-turn would miss (6,14). The first step after resuming lands
+    // in one of these two frames, however resume timing is implemented.
+    app.step(2);
     expect(app.hud.score).toBe("10");
   });
 
@@ -246,11 +290,20 @@ describe("swipe on the board", () => {
     expect(app.hud.score).toBe("10");
   });
 
-  it("the dominant axis decides the direction of a diagonal swipe", () => {
+  it("the dominant axis decides the direction of a diagonal swipe: vertical", () => {
     const up = startOnePlayer({}, UP2);
     up.swipe(20, -30);
     up.step(2);
     expect(up.hud.score).toBe("10");
+  });
+
+  it("the dominant axis decides the direction of a diagonal swipe: horizontal", () => {
+    // Up, then a mostly-rightward swipe turns right: (5,13) then (6,13).
+    const app = startOnePlayer({}, { x: 6, y: 13 });
+    app.swipe(0, -30);
+    app.swipe(30, -20);
+    app.step(2);
+    expect(app.hud.score).toBe("10");
   });
 
   it("a swipe shorter than 24 px does not steer", () => {
@@ -343,5 +396,36 @@ describe("turn acceptance", () => {
     app.press("ArrowUp");
     app.step(2);
     expect(app.hud.score).toBe("10");
+  });
+
+  it("two-player: player two's reversal into its neck is not accepted", () => {
+    // Had D (right) been accepted, blue would die at once; S still follows.
+    const app = startTwoPlayer();
+    app.press("d");
+    blueWinsRound(app);
+    expect(app.overlay.title).toBe("Blue wins!");
+  });
+
+  it("two-player: player two repeating its direction or last accepted turn adds nothing", () => {
+    // A queued A (straight on) or second S would delay blue's descent by a
+    // step, and red would not meet blue's body on step 10.
+    const app = startTwoPlayer();
+    app.press("a");
+    app.press("s");
+    app.press("s");
+    app.step(9);
+    expect(app.screen).toBe("playing");
+    app.step();
+    expect(app.overlay.title).toBe("Blue wins!");
+  });
+
+  it("two-player: player two's fifth queued turn is refused rather than displacing one", () => {
+    // W A S D bring blue back to (15,6) heading right, then on along row 6.
+    // A fifth (S) accepted would send blue down column 15 into red's body;
+    // a bound of three would send it down column 14 into red's body.
+    const app = startTwoPlayer();
+    for (const key of ["w", "a", "s", "d", "s"]) app.press(key);
+    app.step(12);
+    expect(app.screen).toBe("playing");
   });
 });

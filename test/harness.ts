@@ -5,7 +5,6 @@
 import { JSDOM, VirtualConsole } from "jsdom";
 import ts from "typescript";
 import indexHtml from "../index.html?raw";
-import mainSource from "../src/main.ts?raw";
 
 export const GRID_SIZE = 21;
 export const KEYBOARD_QUERY = "(hover: hover) and (pointer: fine)";
@@ -62,27 +61,114 @@ export interface BootOptions {
   allowErrors?: boolean;
 }
 
-let compiledMain: string | undefined;
+// ---------- module loader ----------
+// A tiny CommonJS loader over every module in src/, so the app can be split
+// into modules (Steps 4-8) without changing the harness. Each module is
+// transpiled once per process and evaluated once per window.
 
-function compileMain(): string {
-  if (compiledMain === undefined) {
-    const { outputText } = ts.transpileModule(mainSource, {
+/** Thrown for harness misuse or unsupported app code; never recorded as an app error. */
+class HarnessError extends Error {}
+
+const ENTRY = "src/main.ts";
+
+const sources: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>("../src/**/*.ts", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  ).map(([path, source]) => [path.replace(/^\.\.\//, ""), source]),
+);
+
+const compiled = new Map<string, string>();
+
+function usesImportMeta(path: string, source: string): boolean {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isMetaProperty(node) &&
+      node.keywordToken === ts.SyntaxKind.ImportKeyword
+    ) {
+      found = true;
+    }
+    if (!found) ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function compileModule(path: string): string {
+  let code = compiled.get(path);
+  if (code === undefined) {
+    const source = sources[path];
+    if (usesImportMeta(path, source)) {
+      throw new HarnessError(
+        `${path} uses import.meta, which the characterization harness cannot ` +
+          "evaluate (it runs app modules as CommonJS). The Boot contract says " +
+          "app modules don't use import.meta.",
+      );
+    }
+    const { outputText } = ts.transpileModule(source, {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2020,
       },
-      fileName: "main.ts",
+      fileName: path,
     });
-    compiledMain = `(function (require, exports, module) {\n${outputText}\n})`;
+    code = `(function (require, exports, module) {\n${outputText}\n})`;
+    compiled.set(path, code);
   }
-  return compiledMain;
+  return code;
 }
 
-function requireStub(specifier: string): unknown {
-  if (specifier.endsWith(".css")) return {};
-  throw new Error(
-    `main.ts imports ${specifier}, which the harness does not stub`,
+/** Resolves `./x`/`../x` against the importing module's path, POSIX-style. */
+function resolveModule(specifier: string, fromPath: string): string {
+  if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+    throw new HarnessError(
+      `${fromPath} imports "${specifier}": the harness only loads relative ` +
+        "src/ modules and .css files, not bare or virtual specifiers",
+    );
+  }
+  const parts = fromPath.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== ".") parts.push(part);
+  }
+  const base = parts.join("/");
+  for (const candidate of [base, `${base}.ts`, `${base}/index.ts`]) {
+    if (candidate in sources) return candidate;
+  }
+  throw new HarnessError(
+    `${fromPath} imports "${specifier}", not found in src/`,
   );
+}
+
+type Module = { exports: unknown };
+
+/** Evaluates the entry module in `win`, loading each src module once. */
+function loadApp(win: Window & typeof globalThis) {
+  const modules = new Map<string, Module>();
+  const load = (path: string): unknown => {
+    const cached = modules.get(path);
+    if (cached) return cached.exports;
+    const module: Module = { exports: {} };
+    modules.set(path, module);
+    const factory = win.eval(compileModule(path)) as (
+      require: (specifier: string) => unknown,
+      exports: unknown,
+      module: Module,
+    ) => void;
+    factory(
+      (specifier) =>
+        specifier.endsWith(".css") ? {} : load(resolveModule(specifier, path)),
+      module.exports,
+      module,
+    );
+    return module.exports;
+  };
+  load(ENTRY);
 }
 
 class FakeStorage {
@@ -149,9 +235,12 @@ export class App {
   readonly storage: Map<string, string>;
   readonly storageFailure: StorageFailure;
   readonly replaceStateCalls: unknown[][] = [];
-  readonly pointerCaptures: number[] = [];
   readonly allowErrors: boolean;
-  /** Current manual-clock time, the timestamp passed to the last frame. */
+  /**
+   * Current manual-clock time, the timestamp passed to the last frame. It
+   * starts at 0, which hides when the first step after a round start falls
+   * due: start timing is not characterized.
+   */
   now = 0;
 
   private frameCallbacks: FrameRequestCallback[] = [];
@@ -188,14 +277,9 @@ export class App {
 
   boot() {
     try {
-      const factory = this.window.eval(compileMain()) as (
-        require: (specifier: string) => unknown,
-        exports: object,
-        module: object,
-      ) => void;
-      const exports = {};
-      factory(requireStub, exports, { exports });
+      loadApp(this.window);
     } catch (error) {
+      if (error instanceof HarnessError) throw error;
       this.errors.push(`Uncaught ${String(error)}`);
     }
   }
@@ -270,10 +354,7 @@ export class App {
     });
     win.HTMLCanvasElement.prototype.getContext = (() => sink) as never;
 
-    const captures = this.pointerCaptures;
-    win.Element.prototype.setPointerCapture = (pointerId: number) => {
-      captures.push(pointerId);
-    };
+    win.Element.prototype.setPointerCapture = () => {};
     win.Element.prototype.releasePointerCapture = () => {};
     win.Element.prototype.hasPointerCapture = () => false;
   }

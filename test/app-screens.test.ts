@@ -165,6 +165,15 @@ describe("pause", () => {
     expect(app.screen).toBe("menu");
   });
 
+  it("two-player keyboard layout: the Menu control shown there (player one's panel) pauses", () => {
+    // In this layout CSS hides player two's panel, so player one's Menu is
+    // the visible one.
+    const app = startTwoPlayer({ keyboardDevice: true });
+    expect(app.inputMode).toBe("keyboard");
+    app.menuButton(1).click();
+    expect(app.screen).toBe("menu");
+  });
+
   it("Escape pauses play, in both modes", () => {
     const one = startOnePlayer();
     one.press("Escape");
@@ -189,7 +198,9 @@ describe("pause", () => {
     app.button("Continue").click();
     expect(app.screen).toBe("playing");
     expect(app.hud.score).toBe("10");
-    app.step();
+    // The next step lands within these two frames however resume timing is
+    // implemented; it eats (7,14) and the one after (if any) eats nothing.
+    app.step(2);
     expect(app.hud.score).toBe("20");
   });
 
@@ -362,4 +373,51 @@ describe("game over", () => {
     expect(app.screen).toBe("playing");
     expect(app.hud.score).toBe("0");
   });
+});
+
+describe("non-playing-screen keyboard shortcuts work in both layouts", () => {
+  const layouts = [
+    ["on-screen-control", false],
+    ["keyboard", true],
+  ] as const;
+
+  it.each(layouts)(
+    "%s layout: 1 and 2 start games from the start screen",
+    (_name, keyboardDevice) => {
+      const one = bootApp({ keyboardDevice });
+      one.press("1");
+      expect([one.screen, one.mode]).toEqual(["playing", "one"]);
+      const two = bootApp({ keyboardDevice });
+      two.press("2");
+      expect([two.screen, two.mode]).toEqual(["playing", "two"]);
+    },
+  );
+
+  it.each(layouts)(
+    "%s layout: Enter and Space resume from pause",
+    (_name, keyboardDevice) => {
+      for (const key of ["Enter", " "]) {
+        const app = startOnePlayer({ keyboardDevice }, AHEAD);
+        app.step();
+        app.press("Escape");
+        expect(app.screen).toBe("menu");
+        app.press(key);
+        expect(app.screen).toBe("playing");
+        expect(app.hud.score).toBe("10");
+      }
+    },
+  );
+
+  it.each(layouts)(
+    "%s layout: Enter and Space start the next round from game over",
+    (_name, keyboardDevice) => {
+      for (const key of ["Enter", " "]) {
+        const app = startTwoPlayer({ keyboardDevice });
+        redWinsRound(app);
+        app.press(key);
+        expect(app.screen).toBe("playing");
+        expect(app.hud.score).toBe("1-0");
+      }
+    },
+  );
 });
