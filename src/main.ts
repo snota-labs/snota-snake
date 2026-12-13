@@ -1,167 +1,61 @@
 import "./styles.css";
 import { mountDom } from "./dom";
-import type { Cell, Direction, PlayerIndex, TurnSide } from "./game-logic";
 import * as core from "./game-logic";
+import { bindInput, type Command, detectInputPresentation } from "./input";
 import { computeDrawCommands, paint } from "./render";
 import {
   getBest,
   getInputMode,
-  type InputMode,
   setBestIfHigher,
   setInputMode,
 } from "./storage";
 
 const dom = mountDom(document.querySelector<HTMLDivElement>("#app")!);
-const {
-  canvas,
-  overlayPrimaryButtons,
-  overlayMenuButtons,
-  startButtons,
-  continueButton,
-  menuButtons,
-  turnButtons,
-  inputModeButtons,
-} = dom;
-const context = canvas.getContext("2d")!;
-const keyboardInputQuery = window.matchMedia(
-  "(hover: hover) and (pointer: fine)",
-);
+const context = dom.canvas.getContext("2d")!;
 let inputModeOverride = getInputMode();
+let detectedInputMode = detectInputPresentation(window, (mode) => {
+  detectedInputMode = mode;
+  applyInputMode();
+});
 
 stripModeQuery();
 applyInputMode();
-keyboardInputQuery.addEventListener("change", applyInputMode);
 let state: core.GameState = core.initialState(Math.random);
 let best = getBest();
 let lastTick = 0;
-let touchStart: Cell | null = null;
 
 dom.setIosInstallNoteVisible(shouldShowIosInstallNote());
 dom.updateHud(state, best);
 draw();
 requestAnimationFrame(loop);
+bindInput(dom, () => state, dispatch);
 
-window.addEventListener("keydown", (event) => {
-  if (
-    event.key === "Escape" &&
-    (state.screen === "playing" || state.screen === "gameOver")
-  ) {
-    event.preventDefault();
-    showMenuScreen();
-    return;
-  }
-
-  if (state.screen === "start" || state.screen === "menu") {
-    if (
-      state.screen === "menu" &&
-      (event.key === "Enter" || event.key === " ")
-    ) {
-      event.preventDefault();
+function dispatch(command: Command) {
+  switch (command.kind) {
+    case "direction":
+      state = core.queueDirection(state, command.player, command.direction);
+      break;
+    case "turn":
+      state = core.turn(state, command.player, command.side);
+      break;
+    case "start":
+      startGame(command.mode);
+      break;
+    case "continue":
       continueGame();
-      return;
-    }
-
-    if (event.key === "1") {
-      event.preventDefault();
-      startGame("one");
-    } else if (event.key === "2") {
-      event.preventDefault();
-      startGame("two");
-    }
-    return;
+      break;
+    case "nextRound":
+      startNextRound();
+      break;
+    case "pause":
+      showMenuScreen();
+      break;
+    case "inputMode":
+      inputModeOverride = command.mode;
+      setInputMode(command.mode);
+      applyInputMode();
+      break;
   }
-
-  const playerOneKeys: Record<string, Direction> = {
-    ArrowUp: "up",
-    ArrowDown: "down",
-    ArrowLeft: "left",
-    ArrowRight: "right",
-  };
-  const playerTwoKeys: Record<string, Direction> = {
-    w: "up",
-    W: "up",
-    s: "down",
-    S: "down",
-    a: "left",
-    A: "left",
-    d: "right",
-    D: "right",
-  };
-
-  if (event.key === " ") {
-    event.preventDefault();
-    if (state.screen === "gameOver") startNextRound();
-    return;
-  }
-
-  if (event.key === "Enter" && state.screen === "gameOver") {
-    startNextRound();
-    return;
-  }
-
-  const playerOneDirection = playerOneKeys[event.key];
-  if (playerOneDirection) {
-    event.preventDefault();
-    queueDirection(0, playerOneDirection);
-    return;
-  }
-
-  const playerTwoDirection = playerTwoKeys[event.key];
-  if (playerTwoDirection) {
-    event.preventDefault();
-    queueDirection(state.mode === "two" ? 1 : 0, playerTwoDirection);
-  }
-});
-
-canvas.addEventListener("pointerdown", (event) => {
-  touchStart = { x: event.clientX, y: event.clientY };
-});
-
-canvas.addEventListener("pointerup", (event) => {
-  if (!touchStart) return;
-  const dx = event.clientX - touchStart.x;
-  const dy = event.clientY - touchStart.y;
-  touchStart = null;
-
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-  if (Math.abs(dx) > Math.abs(dy)) {
-    queueDirection(0, dx > 0 ? "right" : "left");
-  } else {
-    queueDirection(0, dy > 0 ? "down" : "up");
-  }
-});
-
-startButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    if (!button.dataset.startMode) return;
-    startGame(button.dataset.startMode === "two" ? "two" : "one");
-  });
-});
-inputModeButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    inputModeOverride = button.dataset.inputChoice as InputMode;
-    setInputMode(inputModeOverride);
-    applyInputMode();
-  });
-});
-continueButton.addEventListener("click", continueGame);
-for (const button of menuButtons) {
-  button.addEventListener("click", showMenuScreen);
-}
-turnButtons.forEach((button) => {
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    const player = Number(button.dataset.player) as PlayerIndex;
-    const side = button.dataset.turn as TurnSide;
-    turn(player, side);
-  });
-});
-for (const button of overlayPrimaryButtons) {
-  button.addEventListener("click", startNextRound);
-}
-for (const button of overlayMenuButtons) {
-  button.addEventListener("click", showMenuScreen);
 }
 
 function loop(time: number) {
@@ -186,15 +80,12 @@ function tick() {
 }
 
 function draw() {
-  paint(context, computeDrawCommands(state), canvas.width, canvas.height);
-}
-
-function queueDirection(player: PlayerIndex, direction: Direction) {
-  state = core.queueDirection(state, player, direction);
-}
-
-function turn(player: PlayerIndex, side: TurnSide) {
-  state = core.turn(state, player, side);
+  paint(
+    context,
+    computeDrawCommands(state),
+    dom.canvas.width,
+    dom.canvas.height,
+  );
 }
 
 function startNextRound() {
@@ -242,9 +133,7 @@ function stripModeQuery() {
 }
 
 function applyInputMode() {
-  const inputMode =
-    inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
-  dom.showInputMode(inputMode);
+  dom.showInputMode(inputModeOverride ?? detectedInputMode);
 }
 
 function shouldShowIosInstallNote() {
