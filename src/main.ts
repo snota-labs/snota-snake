@@ -1,7 +1,8 @@
 import "./styles.css";
-import { branding, foodColor, playerColors } from "./config";
+import { branding } from "./config";
 import type { Cell, Direction, PlayerIndex, TurnSide } from "./game-logic";
 import * as core from "./game-logic";
+import { computeDrawCommands, paint } from "./render";
 import {
   getBest,
   getInputMode,
@@ -287,78 +288,7 @@ function tick() {
 }
 
 function draw() {
-  const cellSize = canvas.width / core.gridSize;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-
-  const gradient = context.createLinearGradient(
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  gradient.addColorStop(0, "#13242a");
-  gradient.addColorStop(1, "#1d332b");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  context.strokeStyle = "rgba(255,255,255,0.045)";
-  context.lineWidth = 1;
-  for (let index = 1; index < core.gridSize; index += 1) {
-    const offset = index * cellSize;
-    context.beginPath();
-    context.moveTo(offset, 0);
-    context.lineTo(offset, canvas.height);
-    context.moveTo(0, offset);
-    context.lineTo(canvas.width, offset);
-    context.stroke();
-  }
-
-  if (!core.roundStarted(state)) return;
-
-  drawCell(state.food, cellSize, foodColor.fill, foodColor.glow);
-
-  core.activeSnakes(state).forEach((snake, player) => {
-    snake.body.forEach((cell, index) => {
-      const paint = playerColors[player];
-      drawCell(
-        cell,
-        cellSize,
-        index === 0 ? paint.head : paint.color,
-        index === 0 ? paint.headGlow : paint.glow,
-      );
-    });
-  });
-}
-
-function drawCell(cell: Cell, size: number, fill: string, glow: string) {
-  const padding = Math.max(4, size * 0.12);
-  const x = cell.x * size + padding;
-  const y = cell.y * size + padding;
-  const length = size - padding * 2;
-  const radius = Math.max(6, length * 0.25);
-
-  context.shadowColor = glow;
-  context.shadowBlur = 12;
-  context.fillStyle = fill;
-  roundedRect(x, y, length, length, radius);
-  context.fill();
-  context.shadowBlur = 0;
-}
-
-function roundedRect(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-) {
-  context.beginPath();
-  context.moveTo(x + radius, y);
-  context.arcTo(x + width, y, x + width, y + height, radius);
-  context.arcTo(x + width, y + height, x, y + height, radius);
-  context.arcTo(x, y + height, x, y, radius);
-  context.arcTo(x, y, x + width, y, radius);
-  context.closePath();
+  paint(context, computeDrawCommands(state), canvas.width, canvas.height);
 }
 
 function queueDirection(player: PlayerIndex, direction: Direction) {
