@@ -49,15 +49,17 @@ Except where a deviation is recorded below as deliberate, the reworked version
 must match current behaviour. Deliberate deviations this round: controls that
 can take keyboard focus become operable from the keyboard, and Enter or
 Space on a focused control activates that control rather than a global
-shortcut (today Enter/Space on the pause screen always resume, and Space on
-game over always starts the next round, whatever has focus); the `?players=`
+shortcut (today Enter/Space on the pause screen always resume, and
+Enter/Space on game over always start the next round, whatever has focus);
+the `?players=`
 URL parameter is no longer stripped from the address bar (nothing reads it to
 select a mode today, so only the stripping is real behaviour); the two
 declared theme colours, which have drifted apart, collapse to one value —
 changing whichever of the two loses; resuming a paused game no longer
 advances the game by one step before play continues; and when browser
 storage is unavailable or refuses writes the game still runs, just without
-remembering anything (today the app fails to start).
+remembering anything (today the app fails to start, and a refused write
+mid-game freezes play).
 
 ### Functional requirements
 
@@ -190,8 +192,8 @@ remembering anything (today the app fails to start).
 - A new deployment reaches users promptly rather than being pinned by stale
   caching, while unchanged large assets are not re-fetched.
 - The app's own URL loads the app, with or without a query string. Any
-  other URL under the app's path gets a plain "not found", never a page
-  that only partly works.
+  other URL under the app's path that isn't one of the app's own files gets
+  a plain "not found", never a page that only partly works.
 - Whatever the serving environment must do to make prompt deployment, cache
   reuse, and root-URL loading true is defined within this repo.
 - A clone of the repo on another machine builds and runs a playable game
@@ -233,7 +235,8 @@ remembering anything (today the app fails to start).
   visibly indicated.
 - Any control that can take keyboard focus can be operated from the keyboard,
   and Enter or Space on it activates that control. Global Enter/Space
-  shortcuts apply only when no control has focus. This is a deliberate
+  shortcuts apply only when no control on the screen currently shown has
+  focus; a control on a hidden screen never takes a key. This is a deliberate
   deviation: the on-screen turn controls cannot be operated from the
   keyboard today, and the global shortcuts override focused controls on the
   pause and game-over screens.
@@ -525,8 +528,10 @@ different relative target per path depth, and nginx's own directory
 redirects carry an absolute path, which breaks behind a prefix-stripping
 proxy. The service worker likewise has no navigation fallback. Its
 precache serves the root document, matched with query parameters ignored,
-so the root URL, `?players=` included, loads offline, and no other
-navigation is answered from cache. Rejected: a hardcoded literal (today's shape), an environment-sourced
+so the root URL, `?players=` included, loads offline, and no navigation
+other than to the app's own files is answered from cache. The service-worker
+plugin turns a navigation fallback on by default, so it is switched off
+explicitly. Rejected: a hardcoded literal (today's shape), an environment-sourced
 build-time value, runtime path detection — see
 [§8](#axis-8-base-path-determination).
 
@@ -1073,7 +1078,9 @@ how each step is checked, and the test harness's contract with the app.
 - **Who.** Items marked **Nils** need Nils, on real devices. Everything else
   is the agent's. The agent has no browser of its own, so its browser checks
   ("headless check" below) run in a throwaway headless Chromium container
-  started for the check and removed afterwards. It drives the app, plays a
+  started for the check and removed afterwards. It reaches the app at
+  `localhost`, so service workers register (they need a secure context),
+  and "network off" means stopping the app's container. It drives the app, plays a
   few moves of each mode in each layout, and looks at the screenshots. This
   is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
@@ -1132,8 +1139,9 @@ on it.
   - **Existing-install device:** the iPhone holding the long-lived prod
     copy, both as a home-screen app and in Safari (on iOS these two keep
     separate data). Right before each prod deploy, **Nils** notes the stored
-    values in both (the Best shown, and the selected control type); they are
-    compared right after. That the new build is loaded is confirmed without
+    values in both (Best, and the control-type override if any), read from
+    `localStorage` in a Mac's Safari Web Inspector; they are compared right
+    after. That the new build is loaded is confirmed without
     playing (a game could change Best): from a Mac's Safari Web Inspector,
     the loaded script's file name matches the deployed build.
   - **Test devices** for Step 9: at least an Android phone, an iPhone, an
@@ -1181,7 +1189,9 @@ controls:
 - `requestAnimationFrame` timestamps: a manual clock.
 - `Math.random`: scripted so food lands on the cell the test wants. The
   draw protocol is part of the contract and the core keeps it: two draws
-  per try, x then y, retrying while the cell is occupied.
+  per try, x then y, retrying while the cell is occupied by an active
+  snake. Food is placed once at boot, at every round start and after every
+  meal, so the scripted sequence lines up across the rewrite.
 - `canvas.getContext("2d")`: a no-op sink. Draw output is not asserted here.
 - `Element.setPointerCapture` and pointer events, which jsdom lacks.
 
@@ -1209,7 +1219,8 @@ instance can reach it. Steps
       check above and gives one stable check name for branch protection to
       require. Let it run once on PR #2, so the check name exists to select.
 - [ ] **Nils:** make `snota-labs/snota-snake` public, then protect `main`:
-      changes only through a PR, and the CI check required. Beforehand, scan
+      changes only through a PR, and the CI check required, with no bypass
+      for administrators. Beforehand, scan
       the full git history for secrets, and accept that commit author names
       and emails become public. Making the repo public can't be undone in
       practice, because anything published may already be cached or copied.
@@ -1244,18 +1255,21 @@ instance can reach it. Steps
       that built it.
 - [ ] Root-only serving, per Design Overview → Base path: `nginx.conf` drops
       the catch-all fallback, so any other path that matches no file is a
-      404 and nginx never redirects. The service worker has no navigation
-      fallback, and its precache ignores query parameters. The app never
+      404 and nginx never redirects. The service worker's navigation
+      fallback is set explicitly to off (the plugin enables it by default),
+      and its precache ignores query parameters. The app never
       runs at a nested document URL; serving it there would resolve the
       manifest's `start_url` and the service worker's scope against the
       nested path, an identity hazard, not just broken assets.
-- [ ] `index.html` cache header (Design Overview, Entry-document caching).
+- [ ] `index.html` and `icons/` cache headers (Design Overview,
+      Entry-document caching).
 - [ ] Refresh the lockfile to clear the build-tool advisories, and prune the
       accepted list to match. If `vite-plugin-pwa` moves off 1.3.x, re-check
       the relative-references finding the Design relies on (Axis 8).
 - [ ] Build output: every reference is relative (HTML, manifest link,
       service-worker registration, icons, precache list), and nothing in it,
-      `sw.js` included, contains the app's path. The generated
+      `sw.js` included, contains the app's path. `sw.js` registers no
+      navigation route. The generated
       `manifest.webmanifest` equals `main`'s field for field. This is the
       identity check, and `start_url` and `scope` must still be `"."`.
 - [ ] Docker image from a fresh clone, with nothing in front of it. Headers
@@ -1264,9 +1278,10 @@ instance can reach it. Steps
       content type). The root, with and without `?players=2`, is 200. Unknown
       paths at each depth (`/foo`, `/foo/`, `/foo/bar`, `/foo/bar/`) and the
       directories without a trailing slash (`/assets`, `/icons`) are 404,
-      never a redirect. Headless check: the game is playable; with the
-      service worker active and the network off, the root and
-      `?players=2` load, and a nested path does not show the app.
+      never a redirect. Headless check: the game is playable. With the
+      service worker active, `/foo` and `/foo/bar/` give the 404 while the
+      network is on and the browser's offline error while it is off, never
+      the app or a blank page; the root and `?players=2` load offline.
 - [ ] First preview deploy per [Deploy procedures](#deploy-procedures),
       published without `--base`. Headless check.
 
@@ -1334,9 +1349,13 @@ instance can reach it. Steps
       not just a click. Unit tests. Because jsdom doesn't turn a key on a
       button into a click, the headless check confirms in Chromium that
       Enter and Space each give exactly one turn, not two.
-- [ ] Global Enter/Space shortcuts apply only when no control has focus,
-      so a focused control on the pause and game-over screens gets its own
-      activation. The headless check confirms each fires exactly once.
+- [ ] Global Enter/Space shortcuts apply only when no control on the
+      screen currently shown has focus, decided from app state, not CSS, so
+      a focused control on the pause and game-over screens gets its own
+      activation. A test covers the hidden-focus case: start two-player
+      with the keyboard, end a round, press Space with focus still on the
+      now-hidden "2 player" button; the next round starts and the tally is
+      kept. The headless check confirms each fires exactly once.
 - [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
@@ -1357,11 +1376,11 @@ instance can reach it. Steps
 - [ ] Re-run Step 3's build-output and Docker image checks on the final
       build and image.
 - [ ] **Nils, upgrade rehearsal** on one iPhone, both in Safari and as a
-      home-screen app. Publish `33e1eb8` to preview, open it, and play once
-      so there is a Best. Publish the reviewed head over it. Then: the new
-      build loads without a prompt, it is the same home-screen app, the
-      stored values are kept, and with the network off it launches and
-      `?players=2` reloads.
+      home-screen app. Publish `33e1eb8` to preview, open it, play once so
+      there is a Best, and pick the non-default control type. Publish the
+      reviewed head over it. Then: the new build loads without a prompt, it
+      is the same home-screen app, the stored values are kept, and with the
+      network off it launches (and, in Safari, `?players=2` reloads).
 - [ ] **Nils, preview next to prod**, on the test devices (Deploy
       procedures → Devices).
   - [ ] Visual result. Placement, spacing and alignment match prod for
@@ -1375,8 +1394,11 @@ instance can reach it. Steps
         on macOS and iOS), Gecko (Firefox on desktop and Android). On each,
         play both modes in the device's natural layout and switch layout
         manually. Speed and input responsiveness feel like prod.
-  - [ ] Accessibility: a keyboard-only pass through every screen, including
-        the turn controls with both Enter and Space. Focus is always
+  - [ ] Accessibility: a keyboard-only pass through every screen on desktop
+        Chrome, Safari and Firefox. Enter and Space on a focused turn button
+        each give exactly one turn, and on a focused control at pause and
+        game over exactly one activation, including the hidden-focus case
+        from Step 8. Focus is always
         visible. Accessible names make sense in the browser's accessibility
         tree.
   - [ ] Deviations as specified: keyboard turns, focused controls win over
@@ -1411,14 +1433,16 @@ instance can reach it. Steps
       status checks pass under `/snake/`, the unknown paths are 404 and
       nothing redirects outside `/snake/`.
 - [ ] **Nils**, through Cloudflare in a desktop browser's devtools:
-      `index.html`, `sw.js` and the manifest arrive with the no-cache headers,
+      `index.html`, `sw.js`, the manifest and an icon arrive with the
+      no-cache headers,
       not served stale from Cloudflare's cache.
 - [ ] **Nils**, on the existing-install device:
   - [ ] the update applies without a prompt (it may take a relaunch);
   - [ ] it is still the same installed app: same home-screen entry, launches
         standalone, no second install offered;
   - [ ] the stored values match those noted right before this deploy;
-  - [ ] with the network off, it launches and `?players=2` reloads.
+  - [ ] with the network off, it launches (and, in Safari, `?players=2`
+        reloads).
 - [ ] Fill in the *pending prod* rows of the matrix.
 - [ ] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
       verify again. Step 12 waits until this step passes.
