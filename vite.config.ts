@@ -2,7 +2,9 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  base: "/snake/",
+  // Relative base: the same build works at any URL prefix (prod /snake/,
+  // preview, bare docker run). The app only ever runs at its root document.
+  base: "./",
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
@@ -41,7 +43,12 @@ export default defineConfig({
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        navigateFallback: "index.html",
+        // No navigation fallback (the plugin defaults it to index.html):
+        // only the root document is served from cache, never an unknown path.
+        navigateFallback: null,
+        // Match the precached root document whatever the query string, so
+        // ?players=2 loads offline.
+        ignoreURLParametersMatching: [/.*/],
       },
     }),
   ],
