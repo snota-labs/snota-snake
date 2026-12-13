@@ -140,7 +140,8 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
 const shell = document.querySelector<HTMLElement>(".shell")!;
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const context = canvas.getContext("2d")!;
-const bottomScoreLabel = document.querySelector<HTMLElement>("#bottomScoreLabel")!;
+const bottomScoreLabel =
+  document.querySelector<HTMLElement>("#bottomScoreLabel")!;
 const topScoreLabel = document.querySelector<HTMLElement>("#topScoreLabel")!;
 const bottomScoreNode = document.querySelector<HTMLElement>("#bottomScore")!;
 const topScoreNode = document.querySelector<HTMLElement>("#topScore")!;
@@ -151,15 +152,31 @@ const topBestNode = document.querySelector<HTMLElement>("#topBest")!;
 const overlay = document.querySelector<HTMLElement>("#overlay")!;
 const overlayTitle = document.querySelector<HTMLElement>("#overlayTitle")!;
 const overlayScore = document.querySelector<HTMLElement>("#overlayScore")!;
-const overlayPrimaryButtons = [...document.querySelectorAll<HTMLButtonElement>(".overlay-primary")];
-const overlayMenuButtons = [...document.querySelectorAll<HTMLButtonElement>(".overlay-menu")];
-const startButtons = [...document.querySelectorAll<HTMLButtonElement>(".start-button")];
-const continueButton = document.querySelector<HTMLButtonElement>(".continue-button")!;
-const menuButtons = [...document.querySelectorAll<HTMLButtonElement>(".menu-button")];
-const turnButtons = [...document.querySelectorAll<HTMLButtonElement>(".turn-button")];
-const iosInstallNote = document.querySelector<HTMLElement>(".ios-install-note")!;
-const inputModeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-input-choice]")];
-const keyboardInputQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+const overlayPrimaryButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>(".overlay-primary"),
+];
+const overlayMenuButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>(".overlay-menu"),
+];
+const startButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>(".start-button"),
+];
+const continueButton =
+  document.querySelector<HTMLButtonElement>(".continue-button")!;
+const menuButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>(".menu-button"),
+];
+const turnButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>(".turn-button"),
+];
+const iosInstallNote =
+  document.querySelector<HTMLElement>(".ios-install-note")!;
+const inputModeButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>("[data-input-choice]"),
+];
+const keyboardInputQuery = window.matchMedia(
+  "(hover: hover) and (pointer: fine)",
+);
 type InputMode = "touch" | "keyboard";
 let inputModeOverride = readInputModeOverride();
 
@@ -187,14 +204,20 @@ draw();
 requestAnimationFrame(loop);
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && (screenState === "playing" || screenState === "gameOver")) {
+  if (
+    event.key === "Escape" &&
+    (screenState === "playing" || screenState === "gameOver")
+  ) {
     event.preventDefault();
     showMenuScreen();
     return;
   }
 
   if (screenState === "start" || screenState === "menu") {
-    if (screenState === "menu" && (event.key === "Enter" || event.key === " ")) {
+    if (
+      screenState === "menu" &&
+      (event.key === "Enter" || event.key === " ")
+    ) {
       event.preventDefault();
       continueGame();
       return;
@@ -284,7 +307,9 @@ inputModeButtons.forEach((button) => {
   });
 });
 continueButton.addEventListener("click", continueGame);
-menuButtons.forEach((button) => button.addEventListener("click", showMenuScreen));
+for (const button of menuButtons) {
+  button.addEventListener("click", showMenuScreen);
+}
 turnButtons.forEach((button) => {
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();
@@ -295,11 +320,19 @@ turnButtons.forEach((button) => {
     turn(player, side);
   });
 });
-overlayPrimaryButtons.forEach((button) => button.addEventListener("click", startNextRound));
-overlayMenuButtons.forEach((button) => button.addEventListener("click", showMenuScreen));
+for (const button of overlayPrimaryButtons) {
+  button.addEventListener("click", startNextRound);
+}
+for (const button of overlayMenuButtons) {
+  button.addEventListener("click", showMenuScreen);
+}
 
 function loop(time: number) {
-  if (screenState === "playing" && !gameOver && time - lastTick >= currentStepMs()) {
+  if (
+    screenState === "playing" &&
+    !gameOver &&
+    time - lastTick >= currentStepMs()
+  ) {
     tick();
     lastTick = time;
   }
@@ -328,7 +361,11 @@ function tick() {
     if (deadPlayers.has(plan.player)) return;
 
     planned.forEach((otherPlan, otherIndex) => {
-      if (index !== otherIndex && plan.nextHead.x === otherPlan.nextHead.x && plan.nextHead.y === otherPlan.nextHead.y) {
+      if (
+        index !== otherIndex &&
+        plan.nextHead.x === otherPlan.nextHead.x &&
+        plan.nextHead.y === otherPlan.nextHead.y
+      ) {
         deadPlayers.add(plan.player);
         deadPlayers.add(otherPlan.player);
       }
@@ -336,8 +373,13 @@ function tick() {
 
     activeSnakes.forEach((otherSnake, otherPlayer) => {
       const body = otherSnake.body;
-      const collisionBody = otherPlayer === plan.player && !plan.willEat ? body.slice(0, -1) : body;
-      if (collisionBody.some((cell) => cell.x === plan.nextHead.x && cell.y === plan.nextHead.y)) {
+      const collisionBody =
+        otherPlayer === plan.player && !plan.willEat ? body.slice(0, -1) : body;
+      if (
+        collisionBody.some(
+          (cell) => cell.x === plan.nextHead.x && cell.y === plan.nextHead.y,
+        )
+      ) {
         deadPlayers.add(plan.player);
       }
     });
@@ -378,7 +420,12 @@ function draw() {
   const cellSize = canvas.width / gridSize;
   context.clearRect(0, 0, canvas.width, canvas.height);
 
-  const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+  const gradient = context.createLinearGradient(
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
   gradient.addColorStop(0, "#13242a");
   gradient.addColorStop(1, "#1d332b");
   context.fillStyle = gradient;
@@ -403,7 +450,12 @@ function draw() {
   getActiveSnakes().forEach((snake, player) => {
     snake.body.forEach((cell, index) => {
       const paint = snakePaint[player];
-      drawCell(cell, cellSize, index === 0 ? paint.head : paint.body, index === 0 ? paint.headGlow : paint.glow);
+      drawCell(
+        cell,
+        cellSize,
+        index === 0 ? paint.head : paint.body,
+        index === 0 ? paint.headGlow : paint.glow,
+      );
     });
   });
 }
@@ -423,7 +475,13 @@ function drawCell(cell: Cell, size: number, fill: string, glow: string) {
   context.shadowBlur = 0;
 }
 
-function roundedRect(x: number, y: number, width: number, height: number, radius: number) {
+function roundedRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+) {
   context.beginPath();
   context.moveTo(x + radius, y);
   context.arcTo(x + width, y, x + width, y + height, radius);
@@ -438,7 +496,8 @@ function queueDirection(player: PlayerIndex, candidate: Direction) {
   if (!snake) return;
   const queue = directionQueues[player];
   const lastDirection = queue[queue.length - 1] ?? snake.direction;
-  if (candidate === opposite[lastDirection] || candidate === lastDirection) return;
+  if (candidate === opposite[lastDirection] || candidate === lastDirection)
+    return;
   // Reject once full rather than evicting the oldest queued turn: a turn the
   // player already committed to must never be silently dropped. 4 covers the
   // 2-3 deliberate turns a human can land inside one tick (58-116ms) with
@@ -483,7 +542,13 @@ function placeFood(): Cell {
       x: Math.floor(Math.random() * gridSize),
       y: Math.floor(Math.random() * gridSize),
     };
-  } while (getActiveSnakes().some((snake) => snake.body.some((cell) => cell.x === candidate.x && cell.y === candidate.y)));
+  } while (
+    getActiveSnakes().some((snake) =>
+      snake.body.some(
+        (cell) => cell.x === candidate.x && cell.y === candidate.y,
+      ),
+    )
+  );
 
   return candidate;
 }
@@ -494,13 +559,19 @@ function endGame() {
   if (twoPlayer) {
     const winner = roundWinner();
     if (winner !== null) matchWins[winner] += 1;
-    overlayTitle.textContent = winner === null ? "Draw!" : `${winner === 0 ? "Red" : "Blue"} wins!`;
+    overlayTitle.textContent =
+      winner === null ? "Draw!" : `${winner === 0 ? "Red" : "Blue"} wins!`;
     overlayScore.textContent = `Red: ${matchWins[0]} - Blue: ${matchWins[1]}`;
-    overlayPrimaryButtons.forEach((button) => { button.textContent = "Next round"; });
+    overlayPrimaryButtons.forEach((button) => {
+      button.textContent = "Next round";
+    });
   } else {
-    overlayTitle.textContent = snakes[0].score > bestAtRoundStart ? "High score!" : "Nice try!";
+    overlayTitle.textContent =
+      snakes[0].score > bestAtRoundStart ? "High score!" : "Nice try!";
     overlayScore.textContent = `Score: ${snakes[0].score}`;
-    overlayPrimaryButtons.forEach((button) => { button.textContent = "Try again"; });
+    overlayPrimaryButtons.forEach((button) => {
+      button.textContent = "Try again";
+    });
   }
   overlay.classList.remove("hidden");
   updateHud();
@@ -554,8 +625,12 @@ function updateHud() {
   shell.dataset.screen = screenState;
   bottomScoreLabel.textContent = "Score";
   topScoreLabel.textContent = twoPlayer ? "Score" : "P2";
-  bottomScoreNode.textContent = twoPlayer ? `${matchWins[0]}-${matchWins[1]}` : String(snakes[0].score);
-  topScoreNode.textContent = twoPlayer ? `${matchWins[1]}-${matchWins[0]}` : String(snakes[1].score);
+  bottomScoreNode.textContent = twoPlayer
+    ? `${matchWins[0]}-${matchWins[1]}`
+    : String(snakes[0].score);
+  topScoreNode.textContent = twoPlayer
+    ? `${matchWins[1]}-${matchWins[0]}`
+    : String(snakes[1].score);
   bottomLevelNode.textContent = String(level);
   topLevelNode.textContent = String(level);
   bottomBestNode.textContent = String(best);
@@ -593,15 +668,23 @@ function stripModeQuery() {
   if (params.has("players")) {
     params.delete("players");
     const nextSearch = params.toString();
-    window.history.replaceState({}, document.title, `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`);
+    window.history.replaceState(
+      {},
+      document.title,
+      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`,
+    );
   }
 }
 
 function applyInputMode() {
-  const inputMode = inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
+  const inputMode =
+    inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
   document.documentElement.dataset.inputMode = inputMode;
   inputModeButtons.forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.inputChoice === inputMode));
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.inputChoice === inputMode),
+    );
   });
 }
 
@@ -613,7 +696,11 @@ function readInputModeOverride(): InputMode | null {
 function shouldShowIosInstallNote() {
   const platform = navigator.platform || "";
   const userAgent = navigator.userAgent || "";
-  const isIos = /iPad|iPhone|iPod/.test(userAgent) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+  const isIos =
+    /iPad|iPhone|iPod/.test(userAgent) ||
+    (platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
   return isIos && !isStandalone;
 }

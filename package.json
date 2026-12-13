@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "lint": "biome check --formatter-enabled=false .",
+    "lint": "biome check --formatter-enabled=false --error-on-warnings .",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "typecheck": "tsc",
