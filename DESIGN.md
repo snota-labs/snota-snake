@@ -1315,11 +1315,11 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 3. Build and serving
 
-- [ ] Relative base (Design Overview, Base path). Add a `.dockerignore`.
+- [x] Relative base (Design Overview, Base path). Add a `.dockerignore`.
       Without one, `COPY . .` copies the host's `node_modules` and `dist`
       over the image's `npm ci` result, so the image depends on the machine
       that built it.
-- [ ] Root-only serving, per Design Overview → Base path: `nginx.conf` drops
+- [x] Root-only serving, per Design Overview → Base path: `nginx.conf` drops
       the catch-all fallback, so any other path that matches no file is a
       404 and nginx never redirects. The service worker's navigation
       fallback is set explicitly to off (the plugin enables it by default),
@@ -1327,18 +1327,18 @@ stylesheets, and don't use `import.meta`. Steps
       runs at a nested document URL; serving it there would resolve the
       manifest's `start_url` and the service worker's scope against the
       nested path, an identity hazard, not just broken assets.
-- [ ] `index.html` and `icons/` cache headers (Design Overview,
+- [x] `index.html` and `icons/` cache headers (Design Overview,
       Entry-document caching).
-- [ ] Refresh the lockfile to clear the build-tool advisories, and prune the
+- [x] Refresh the lockfile to clear the build-tool advisories, and prune the
       accepted list to match. If `vite-plugin-pwa` moves off 1.3.x, re-check
       the relative-references finding the Design relies on (Axis 8).
-- [ ] Build output: every reference is relative (HTML, manifest link,
+- [x] Build output: every reference is relative (HTML, manifest link,
       service-worker registration, icons, precache list), and nothing in it,
       `sw.js` included, contains the app's path. `sw.js` registers no
       navigation route. The generated
       `manifest.webmanifest` equals `main`'s field for field. This is the
       identity check, and `start_url` and `scope` must still be `"."`.
-- [ ] Docker image from a fresh clone, with nothing in front of it. (First
+- [x] Docker image from a fresh clone, with nothing in front of it. (First
       confirm the unknown-path checks fail on today's image.) Headers
       are as `nginx.conf` defines (no-cache for `index.html`, `icons/`, the
       manifest and the service worker, checked on `/` and `/?players=2` too;
@@ -1351,8 +1351,18 @@ stylesheets, and don't use `import.meta`. Steps
       service worker active, `/foo` and `/foo/bar/` give the 404 while the
       network is on and the browser's offline error while it is off, never
       the app or a blank page; the root and `?players=2` load offline.
-- [ ] First preview deploy per [Deploy procedures](#deploy-procedures),
+- [x] First preview deploy per [Deploy procedures](#deploy-procedures),
       published without `--base`. Headless check.
+      *Done at `e4c2420`, CI green. Today's image served the app at every
+      unknown path and redirected `/assets`, `/icons`; the new image gives
+      404 with no `Location` anywhere, with headers as specified. Headless
+      (service worker active): `/foo`, `/foo/bar/` 404 online and the
+      browser's error offline; root and `?players=2` load offline; `/index`
+      serves the app from the precache (Workbox `cleanURLs`, allowed by
+      Requirements). Lockfile refresh cleared 31 advisories with output
+      byte-identical; 4 remain accepted (glob/minimatch in workbox-build).
+      Preview published at `https://preview.snotalabs.com/snake/` without
+      `--base`, replacing Zoidberg's `5e088d1` test publish.*
 
 ### Step 4. `config.ts` and `storage.ts`
 
