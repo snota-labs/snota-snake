@@ -2,6 +2,8 @@
 // node references, and the HUD/screen/overlay toggles. After mounting it only
 // changes text and attributes on existing nodes, never re-templates.
 import { branding } from "./config";
+import type { GameState } from "./game-logic";
+import type { InputMode } from "./storage";
 
 const template = `
   <main class="shell" data-mode="one" data-screen="start">
@@ -80,7 +82,10 @@ const template = `
   </main>
 `;
 
-/** Mounts the template into `root` and returns references to its nodes. */
+/**
+ * Mounts the template into `root`. Returns its node references, for wiring
+ * input, and the toggles that keep the existing nodes in step with state.
+ */
 export function mountDom(root: HTMLElement) {
   root.innerHTML = template;
   const one = <T extends Element>(selector: string) =>
@@ -88,7 +93,7 @@ export function mountDom(root: HTMLElement) {
   const all = <T extends Element>(selector: string) => [
     ...root.querySelectorAll<T>(selector),
   ];
-  return {
+  const nodes = {
     shell: one<HTMLElement>(".shell"),
     canvas: one<HTMLCanvasElement>("#board"),
     bottomScoreLabel: one<HTMLElement>("#bottomScoreLabel"),
@@ -111,6 +116,85 @@ export function mountDom(root: HTMLElement) {
     iosInstallNote: one<HTMLElement>(".ios-install-note"),
     inputModeButtons: all<HTMLButtonElement>("[data-input-choice]"),
   };
+
+  /**
+   * Screen, mode, HUD text, Continue and turn-control availability. Called on
+   * every step and screen transition, never per frame.
+   */
+  function updateHud(state: GameState, best: number) {
+    const twoPlayer = state.mode === "two";
+    const { snakes, matchWins } = state;
+    nodes.shell.dataset.mode = state.mode;
+    nodes.shell.dataset.screen = state.screen;
+    nodes.bottomScoreLabel.textContent = "Score";
+    nodes.topScoreLabel.textContent = twoPlayer ? "Score" : "P2";
+    nodes.bottomScore.textContent = twoPlayer
+      ? `${matchWins[0]}-${matchWins[1]}`
+      : String(snakes[0].score);
+    nodes.topScore.textContent = twoPlayer
+      ? `${matchWins[1]}-${matchWins[0]}`
+      : String(snakes[1].score);
+    nodes.bottomLevel.textContent = String(state.level);
+    nodes.topLevel.textContent = String(state.level);
+    nodes.bottomBest.textContent = String(best);
+    nodes.topBest.textContent = String(best);
+    nodes.continueButton.hidden = state.screen !== "menu";
+    for (const button of nodes.turnButtons) {
+      button.disabled = state.screen !== "playing";
+    }
+  }
+
+  /** Fills the game-over overlay from `state.result` and shows it. */
+  function showResult(state: GameState) {
+    const result = state.result!;
+    if (result.mode === "two") {
+      const { winner } = result;
+      nodes.overlayTitle.textContent =
+        winner === null ? "Draw!" : `${winner === 0 ? "Red" : "Blue"} wins!`;
+      nodes.overlayScore.textContent = `Red: ${state.matchWins[0]} - Blue: ${state.matchWins[1]}`;
+      for (const button of nodes.overlayPrimaryButtons) {
+        button.textContent = "Next round";
+      }
+    } else {
+      nodes.overlayTitle.textContent = result.beatBest
+        ? "High score!"
+        : "Nice try!";
+      nodes.overlayScore.textContent = `Score: ${result.score}`;
+      for (const button of nodes.overlayPrimaryButtons) {
+        button.textContent = "Try again";
+      }
+    }
+    nodes.overlay.classList.remove("hidden");
+  }
+
+  /** Shows or hides the game-over overlay without changing its content. */
+  function setOverlayVisible(visible: boolean) {
+    nodes.overlay.classList.toggle("hidden", !visible);
+  }
+
+  /** Applies the input presentation: `<html data-input-mode>`, then aria-pressed. */
+  function showInputMode(mode: InputMode) {
+    root.ownerDocument.documentElement.dataset.inputMode = mode;
+    for (const button of nodes.inputModeButtons) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.inputChoice === mode),
+      );
+    }
+  }
+
+  function setIosInstallNoteVisible(visible: boolean) {
+    nodes.iosInstallNote.hidden = !visible;
+  }
+
+  return {
+    ...nodes,
+    updateHud,
+    showResult,
+    setOverlayVisible,
+    showInputMode,
+    setIosInstallNoteVisible,
+  };
 }
 
-export type DomNodes = ReturnType<typeof mountDom>;
+export type Dom = ReturnType<typeof mountDom>;

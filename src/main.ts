@@ -11,30 +11,17 @@ import {
   setInputMode,
 } from "./storage";
 
-const nodes = mountDom(document.querySelector<HTMLDivElement>("#app")!);
+const dom = mountDom(document.querySelector<HTMLDivElement>("#app")!);
 const {
-  shell,
   canvas,
-  bottomScoreLabel,
-  topScoreLabel,
-  bottomScore: bottomScoreNode,
-  topScore: topScoreNode,
-  bottomLevel: bottomLevelNode,
-  topLevel: topLevelNode,
-  bottomBest: bottomBestNode,
-  topBest: topBestNode,
-  overlay,
-  overlayTitle,
-  overlayScore,
   overlayPrimaryButtons,
   overlayMenuButtons,
   startButtons,
   continueButton,
   menuButtons,
   turnButtons,
-  iosInstallNote,
   inputModeButtons,
-} = nodes;
+} = dom;
 const context = canvas.getContext("2d")!;
 const keyboardInputQuery = window.matchMedia(
   "(hover: hover) and (pointer: fine)",
@@ -49,8 +36,8 @@ let best = getBest();
 let lastTick = 0;
 let touchStart: Cell | null = null;
 
-iosInstallNote.hidden = !shouldShowIosInstallNote();
-updateHud();
+dom.setIosInstallNoteVisible(shouldShowIosInstallNote());
+dom.updateHud(state, best);
 draw();
 requestAnimationFrame(loop);
 
@@ -194,8 +181,8 @@ function tick() {
   if (score !== scoreBefore) {
     best = setBestIfHigher(score, { mode: state.mode, best });
   }
-  if (state.screen === "gameOver") showResult();
-  updateHud();
+  if (state.screen === "gameOver") dom.showResult(state);
+  dom.updateHud(state, best);
 }
 
 function draw() {
@@ -210,46 +197,26 @@ function turn(player: PlayerIndex, side: TurnSide) {
   state = core.turn(state, player, side);
 }
 
-function showResult() {
-  const result = state.result!;
-  if (result.mode === "two") {
-    const { winner } = result;
-    overlayTitle.textContent =
-      winner === null ? "Draw!" : `${winner === 0 ? "Red" : "Blue"} wins!`;
-    overlayScore.textContent = `Red: ${state.matchWins[0]} - Blue: ${state.matchWins[1]}`;
-    overlayPrimaryButtons.forEach((button) => {
-      button.textContent = "Next round";
-    });
-  } else {
-    overlayTitle.textContent = result.beatBest ? "High score!" : "Nice try!";
-    overlayScore.textContent = `Score: ${result.score}`;
-    overlayPrimaryButtons.forEach((button) => {
-      button.textContent = "Try again";
-    });
-  }
-  overlay.classList.remove("hidden");
-}
-
 function startNextRound() {
   state = core.nextRound(state, best, Math.random);
   lastTick = 0;
-  overlay.classList.add("hidden");
-  updateHud();
+  dom.setOverlayVisible(false);
+  dom.updateHud(state, best);
 }
 
 function startGame(mode: core.Mode) {
   state = core.startGame(state, mode, best, Math.random);
   lastTick = 0;
-  overlay.classList.add("hidden");
-  updateHud();
+  dom.setOverlayVisible(false);
+  dom.updateHud(state, best);
 }
 
 function showMenuScreen() {
   const paused = core.pause(state);
   if (paused === state) return;
   state = paused;
-  overlay.classList.add("hidden");
-  updateHud();
+  dom.setOverlayVisible(false);
+  dom.updateHud(state, best);
 }
 
 function continueGame() {
@@ -257,31 +224,8 @@ function continueGame() {
   if (resumed === state) return;
   state = resumed;
   lastTick = 0;
-  overlay.classList.toggle("hidden", state.screen !== "gameOver");
-  updateHud();
-}
-
-function updateHud() {
-  const twoPlayer = state.mode === "two";
-  const { snakes, matchWins } = state;
-  shell.dataset.mode = state.mode;
-  shell.dataset.screen = state.screen;
-  bottomScoreLabel.textContent = "Score";
-  topScoreLabel.textContent = twoPlayer ? "Score" : "P2";
-  bottomScoreNode.textContent = twoPlayer
-    ? `${matchWins[0]}-${matchWins[1]}`
-    : String(snakes[0].score);
-  topScoreNode.textContent = twoPlayer
-    ? `${matchWins[1]}-${matchWins[0]}`
-    : String(snakes[1].score);
-  bottomLevelNode.textContent = String(state.level);
-  topLevelNode.textContent = String(state.level);
-  bottomBestNode.textContent = String(best);
-  topBestNode.textContent = String(best);
-  continueButton.hidden = state.screen !== "menu";
-  turnButtons.forEach((button) => {
-    button.disabled = state.screen !== "playing";
-  });
+  dom.setOverlayVisible(state.screen === "gameOver");
+  dom.updateHud(state, best);
 }
 
 function stripModeQuery() {
@@ -300,13 +244,7 @@ function stripModeQuery() {
 function applyInputMode() {
   const inputMode =
     inputModeOverride ?? (keyboardInputQuery.matches ? "keyboard" : "touch");
-  document.documentElement.dataset.inputMode = inputMode;
-  inputModeButtons.forEach((button) => {
-    button.setAttribute(
-      "aria-pressed",
-      String(button.dataset.inputChoice === inputMode),
-    );
-  });
+  dom.showInputMode(inputMode);
 }
 
 function shouldShowIosInstallNote() {
