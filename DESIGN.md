@@ -1486,7 +1486,7 @@ stylesheets, and don't use `import.meta`. Steps
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
       check.
 - [x] Switch the four Step 8 deviation tests to passing.
-- [ ] Whole-branch review by a fresh read-only subagent against Requirements
+- [x] Whole-branch review by a fresh read-only subagent against Requirements
       and the Design Overview, looping until it reports only nits. It also
       explicitly confirms the requirements no test or check covers: no
       user-supplied content is rendered, every single-source-of-truth value
@@ -1494,6 +1494,17 @@ stylesheets, and don't use `import.meta`. Steps
       configuration, and each Non-Goal still holds. Acceptance then runs on
       the code that will merge. Any later code change re-runs the checks it
       affects.
+
+      *Done at `b63e9a3`. `input.ts` exports `keyAction`, `swipeDirection`,
+      `bindInput` and `detectInputPresentation`; `main.ts` is wiring, the
+      loop and step timing (`pendingRebase` restores the elapsed part on
+      resume). Headless: Enter, Space and a tap on a turn control each give
+      one turn; every focus case passes; `?players=` kept; pixel-identical
+      to prod on the same six screens as Step 7, in both layouts.
+      Whole-branch review: no
+      blocking findings, and all four uncovered requirements confirmed. Its
+      nits were fixed: `input.ts` unit tests, `passWithNoTests` removed, and
+      a detected layout change (not a user's choice) clears focus.*
 
 ### Step 9. Acceptance
 
