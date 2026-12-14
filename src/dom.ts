@@ -206,6 +206,7 @@ export function mountDom(root: HTMLElement) {
     setOverlayVisible,
     showInputMode,
     setIosInstallNoteVisible,
+    clearFocus,
   };
 }
 

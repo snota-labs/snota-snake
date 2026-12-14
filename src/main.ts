@@ -15,6 +15,8 @@ const context = dom.canvas.getContext("2d")!;
 let inputModeOverride = getInputMode();
 let detectedInputMode = detectInputPresentation(window, (mode) => {
   detectedInputMode = mode;
+  // A device change can hide the focused control (e.g. Menu in two-player).
+  if (inputModeOverride === null) dom.clearFocus();
   applyInputMode();
 });
 

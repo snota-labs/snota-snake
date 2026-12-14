@@ -1,7 +1,7 @@
 // Characterization: keyboard, on-screen turn controls and swipe, and which
 // turns are accepted, observed through food eaten and rounds ending.
 import { afterEach, describe, expect, it } from "vitest";
-import { bootApp, disposeApps } from "./harness";
+import { bootApp, disposeApps, KEYBOARD_QUERY } from "./harness";
 import {
   blueWinsRound,
   redWinsRound,
@@ -426,6 +426,18 @@ describe("turn acceptance", () => {
     const app = startTwoPlayer();
     for (const key of ["w", "a", "s", "d", "s"]) app.press(key);
     app.step(12);
+    expect(app.screen).toBe("playing");
+  });
+});
+
+describe("layout change mid-session", () => {
+  it("a detected device change clears focus, so a now-hidden Menu can't take Enter", () => {
+    const app = bootApp({ keyboardDevice: true });
+    app.press("2");
+    app.focus(app.menuButton());
+    app.setMedia(KEYBOARD_QUERY, false);
+    expect(app.focused).toBeNull();
+    app.press("Enter");
     expect(app.screen).toBe("playing");
   });
 });
