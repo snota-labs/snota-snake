@@ -1455,7 +1455,7 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 8. `input.ts` and thin `main.ts`
 
-- [ ] `input.ts` turns raw events into commands. The on-screen turn controls
+- [x] `input.ts` turns raw events into commands. The on-screen turn controls
       become keyboard-operable: Enter and Space on a focused turn button
       each produce one turn during play, despite the global key handling
       (which today blocks Space's default action), and one pointer press
@@ -1464,7 +1464,7 @@ stylesheets, and don't use `import.meta`. Steps
       tests. The headless check, in the Phone/tablet layout (the keyboard
       layout hides the turn controls), confirms in Chromium that Enter,
       Space and a pointer tap each give exactly one turn, not two.
-- [ ] Every screen change clears keyboard focus. Enter/Space then do the
+- [x] Every screen change clears keyboard focus. Enter/Space then do the
       screen's shortcut; once the user focuses a control, that control gets
       the key. Tests, each with both Enter and Space, each asserting focus is
       cleared after every screen change and that each action fires once:
@@ -1481,11 +1481,11 @@ stylesheets, and don't use `import.meta`. Steps
       Those that behave the same today are ordinary characterization tests
       apart from the focus-cleared assertion, which is what makes them fail
       today. The headless check confirms the same in Chromium.
-- [ ] `main.ts` shrinks to wiring plus the loop. It no longer strips
+- [x] `main.ts` shrinks to wiring plus the loop. It no longer strips
       `?players=`, and resume restores the part of the step already elapsed
       ([Core surface](#core-surface)). Remove leftover dead code. Headless
       check.
-- [ ] Switch the four Step 8 deviation tests to passing.
+- [x] Switch the four Step 8 deviation tests to passing.
 - [ ] Whole-branch review by a fresh read-only subagent against Requirements
       and the Design Overview, looping until it reports only nits. It also
       explicitly confirms the requirements no test or check covers: no
