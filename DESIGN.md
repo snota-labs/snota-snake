@@ -1537,26 +1537,29 @@ stylesheets, and don't use `import.meta`. Steps
       a turn control each give one turn, focus cases pass and `?players=`
       kept, in Chromium, WebKit and Firefox. Phone landscape (844×390,
       932×430, 1000×460): board and controls at the same boxes as prod.
-      Nils's iPhone landscape screenshot of preview shows the same layout.*
-  - [ ] Visual result. Placement, spacing and alignment match prod for
+      Nils's iPhone landscape screenshot of preview shows the same layout. Nils: visual
+      result, device matrix, accessibility and deviations all OK on the
+      devices; the only differences seen were phone landscape and the
+      desktop layout on a phone, neither of them a goal.*
+  - [x] Visual result. Placement, spacing and alignment match prod for
         start, single-player, two-player, pause, and game over (both modes),
         in both layouts, on a phone in portrait, a tablet and a desktop. Phone
         landscape looks as it does on prod, which is cramped by design.
         Controls clear the insets on a notched phone. A swipe on the board
         doesn't scroll or pull-to-refresh, and rapid taps on the controls
         don't zoom or select text. Heads are readable as heads.
-  - [ ] Device matrix: Blink (Chrome on desktop and Android), WebKit (Safari
+  - [x] Device matrix: Blink (Chrome on desktop and Android), WebKit (Safari
         on macOS and iOS), Gecko (Firefox on desktop and Android). On each,
         play both modes in the device's natural layout and switch layout
         manually. Speed and input responsiveness feel like prod.
-  - [ ] Accessibility: a keyboard-only pass through every screen on desktop
+  - [x] Accessibility: a keyboard-only pass through every screen on desktop
         Chrome, Safari and Firefox. Enter and Space on a focused turn button
         (Phone/tablet layout) each give exactly one turn. The Step 8 focus cases behave as
         specified, with each key firing once. (Safari only Tabs to buttons
         with "Press Tab to highlight each item" on.) Focus is always
         visible. Accessible names make sense in the browser's accessibility
         tree.
-  - [ ] Deviations as specified: keyboard turns, focus cleared on screen
+  - [x] Deviations as specified: keyboard turns, focus cleared on screen
         change (including Menu during play), `?players=` kept in the
         URL, resume without a jump, one theme colour.
   - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
