@@ -1580,14 +1580,18 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 10. Requirements traceability, review, merge
 
-- [ ] Traceability matrix in PR #2's description. Each item under
+- [x] Traceability matrix in PR #2's description. Each item under
       Requirements, its Constraints and its Non-Goals gets its evidence: a
       named test, a Step 3 or 9 check, a finding of the Step 8 whole-branch
       review, or *pending prod* (PWA identity, data preserved, update without
       prompt on the existing install, headers through Caddy and Cloudflare).
       Any item without evidence goes back to the step that owns it.
-- [ ] Audit: every remaining accepted advisory has its reason, and none
+- [x] Audit: every remaining accepted advisory has its reason, and none
       reaches the browser.
+      *Done: matrix in PR #2's description, every item with evidence or
+      pending prod. Audit: 4 accepted (glob, minimatch under
+      `workbox-build`), each with its reason; none of their code is in
+      `dist/`.*
 - [ ] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
       as branch protection requires. CI then passes on `main`.
 
