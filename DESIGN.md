@@ -1592,8 +1592,9 @@ stylesheets, and don't use `import.meta`. Steps
       pending prod. Audit: 4 accepted (glob, minimatch under
       `workbox-build`), each with its reason; none of their code is in
       `dist/`.*
-- [ ] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
+- [x] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
       as branch protection requires. CI then passes on `main`.
+      *Done 2026-12-15: Nils's LGTM; merged with a merge commit, CI green.*
 
 ### Step 11. Production deploy and post-deploy verification
 
