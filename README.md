@@ -21,4 +21,3 @@ npm run build
 docker build -t snotalabs-snake .
 docker run --rm -p 8081:80 snotalabs-snake
 ```
-

@@ -1,0 +1,110 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`boot > booted markup matches the snapshot 1`] = `
+"<main class="shell" data-mode="one" data-screen="start">
+  <a class="home-link" href="/">
+    "Snota Snake"
+  <section aria-label="Choose game mode" class="start-screen">
+    <div aria-label="Control type" class="input-mode-toggle" role="group">
+      <button aria-pressed="true" data-input-choice="touch" type="button">
+        "Phone/tablet"
+      <button aria-pressed="false" data-input-choice="keyboard" type="button">
+        "Desktop/laptop"
+    <div class="start-card">
+      <h1>
+        "Snota Snake"
+      <div class="start-actions">
+        <button class="start-button continue-button" hidden="" type="button">
+          "Continue"
+        <button class="start-button" data-start-mode="one" type="button">
+          "1 player"
+        <button class="start-button" data-start-mode="two" type="button">
+          "2 player"
+      <p class="ios-install-note" hidden="">
+        "Tip: To add this to your Home Screen, tap Share, Add to Home Screen, leave Open as Web App on, then tap Add."
+  <section aria-label="Player two controls" class="player-panel player-panel-top">
+    <button class="menu-button" type="button">
+      "Menu"
+    <div class="scores">
+      <span class="score-tile">
+        <span class="score-label" id="topScoreLabel">
+          "P2"
+        <strong id="topScore">
+          "0"
+      <span class="score-tile level-tile">
+        <span class="score-label">
+          "Level"
+        <strong id="topLevel">
+          "1"
+      <span class="score-tile best-tile">
+        <span class="score-label">
+          "Best"
+        <strong id="topBest">
+          "0"
+    <section aria-label="Player two turn controls" class="turn-controls">
+      <button aria-label="Player two turn left" class="turn-button" data-player="1" data-turn="left" disabled="" type="button">
+        "Left"
+      <button aria-label="Player two turn right" class="turn-button" data-player="1" data-turn="right" disabled="" type="button">
+        "Right"
+  <section aria-label="Snake game" class="stage">
+    <canvas aria-label="Snake board" height="630" id="board" width="630">
+    <div class="overlay hidden" id="overlay">
+      <div aria-label="Player two round actions" class="overlay-actions overlay-actions-top">
+        <button class="overlay-primary" type="button">
+          "Next round"
+        <button class="overlay-menu" type="button">
+          "Menu"
+      <div class="overlay-message">
+        <p id="overlayTitle">
+          "Game over"
+        <p class="overlay-score" id="overlayScore">
+      <div aria-label="Player one round actions" class="overlay-actions overlay-actions-bottom">
+        <button class="overlay-primary" type="button">
+          "Try again"
+        <button class="overlay-menu" type="button">
+          "Menu"
+  <section aria-label="Player one controls" class="player-panel player-panel-bottom">
+    <button class="menu-button" type="button">
+      "Menu"
+    <div class="scores">
+      <span class="score-tile">
+        <span class="score-label" id="bottomScoreLabel">
+          "Score"
+        <strong id="bottomScore">
+          "0"
+      <span class="score-tile level-tile">
+        <span class="score-label">
+          "Level"
+        <strong id="bottomLevel">
+          "1"
+      <span class="score-tile best-tile">
+        <span class="score-label">
+          "Best"
+        <strong id="bottomBest">
+          "0"
+    <section aria-label="Player one turn controls" class="turn-controls">
+      <button aria-label="Player one turn left" class="turn-button" data-player="0" data-turn="left" disabled="" type="button">
+        "Left"
+      <button aria-label="Player one turn right" class="turn-button" data-player="0" data-turn="right" disabled="" type="button">
+        "Right"
+  <div aria-label="Player two uses W A S D" class="keyboard-help keyboard-help-p2">
+    <span aria-hidden="true" class="key-cluster key-cluster-wasd">
+      <kbd>
+        "W"
+      <kbd>
+        "A"
+      <kbd>
+        "S"
+      <kbd>
+        "D"
+  <div aria-label="Player one uses the arrow keys" class="keyboard-help keyboard-help-p1">
+    <span aria-hidden="true" class="key-cluster key-cluster-arrows">
+      <kbd>
+        "↑"
+      <kbd>
+        "←"
+      <kbd>
+        "↓"
+      <kbd>
+        "→""
+`;

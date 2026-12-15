@@ -1,0 +1,9 @@
+{
+  "$comment": "Advisories accepted because their code never reaches the browser. Each entry: GHSA id -> reason. The audit gate (scripts/audit.mjs) fails on any advisory not listed here. See DESIGN.md, Conventions -> Audit advisories.",
+  "accepted": {
+    "GHSA-3g3m-2fjr-6pw4": "glob: Build-time only: workbox-build globs dist/ for the precache manifest using our fixed patterns; no glob code is emitted into dist/. Only fix offered is a major downgrade of vite-plugin-pwa.",
+    "GHSA-c6wh-w8c3-cv3g": "glob: Build-time only: workbox-build globs dist/ for the precache manifest using our fixed patterns; no glob code is emitted into dist/. Only fix offered is a major downgrade of vite-plugin-pwa.",
+    "GHSA-c859-jr93-m5j4": "minimatch: Build-time only: workbox-build > glob@11 matches files in dist/ on the build machine with our fixed patterns; no minimatch code is emitted into dist/. Only fix offered is a major downgrade of vite-plugin-pwa.",
+    "GHSA-g3hv-75wg-m249": "minimatch: Build-time only: workbox-build > glob@11 matches files in dist/ on the build machine with our fixed patterns; no minimatch code is emitted into dist/. Only fix offered is a major downgrade of vite-plugin-pwa."
+  }
+}
