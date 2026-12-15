@@ -1,18 +1,15 @@
 # Snota Snake — Production Grade Rework
 
-See `WA.md` for how we are working on this. That file is temporary;
-this one is the durable record.
-
 ## Motivation
 
 Snota Snake is a small browser Snake game (single-player and local two-player)
 deployed at `https://snotalabs.com/snake/` as an installable PWA. It was built
 quickly, exploratory/"vibe-coded" style: game state, input handling,
-rendering, DOM templating, and HUD updates all live together in one ~600 line
+rendering, DOM templating, and HUD updates all lived together in one ~600 line
 `src/main.ts`, with no tests, no lint/format tooling, and no CI. (The PWA
-plumbing itself — generating the manifest and service worker — is already
+plumbing itself — generating the manifest and service worker — was already
 handled by `vite-plugin-pwa` in `vite.config.ts`; the values fed into that
-plugin are still subject to the same scattering problem as everything else.)
+plugin were still subject to the same scattering problem as everything else.)
 
 There is no specific incident, bug, or upcoming feature forcing this work.
 The motivation is general code quality: bring the project up to a standard
@@ -28,9 +25,9 @@ change lands — belongs in Requirements; how the code is decomposed to achieve
 it belongs in Design Overview.
 
 One concrete symptom of that same hygiene problem: values identifying this
-deployment are scattered rather than each having one home. Branding text is
-repeated across three files, and the theme colour is declared twice with two
-different values that have already drifted apart. Cleaning that up
+deployment were scattered rather than each having one home. Branding text was
+repeated across three files, and the theme colour was declared twice with two
+different values that had already drifted apart. Cleaning that up
 is in scope as ordinary hygiene, the same as any other duplicated/scattered
 logic would be. It is explicitly **not** a distinct "make this a reusable
 template for others" goal — no forking/templating features, setup docs, or
@@ -310,8 +307,8 @@ are the constraints that decision must respect. They differ by component.
 
 ### Architecture at a glance
 
-`main.ts` shrinks to a thin **orchestrator** that wires together five
-single-purpose modules. Game rules live in one **pure** module with no
+`main.ts` is a thin **orchestrator** that wires together the single-purpose
+modules below. Game rules live in one **pure** module with no
 knowledge of the DOM, canvas, or storage; everything that actually touches
 the browser (rendering, DOM/HUD, input, persistence) lives in a thin shell
 around that core. This split — **functional core / imperative shell** — is
@@ -332,7 +329,7 @@ flowchart LR
     PT --> input
     BTN --> input
 
-    input -->|direction / turn commands| main[main.ts<br/>orchestrator]
+    input -->|commands| main[main.ts<br/>orchestrator]
     main -->|state, commands| core[game-logic.ts<br/>pure core]
     core -->|new state| main
 
@@ -351,48 +348,46 @@ flowchart LR
     config -.->|name, colors, icons| vite[vite.config.ts]
 ```
 
-**Pros:** the resume-step bug — the one fix still required — is confined
-to `main.ts`'s own small, isolated loop-scheduling code rather than
-buried in a 600-line file, which is what makes it findable in the first
-place; the input-queue-drop and best-score-overwrite bugs, already fixed
-ad hoc in the current code, are pure-logic bugs whose fixes land as
-core/storage unit tests with no mocking, making them structurally
-regression-proof rather than one-off patches; module boundaries map
-directly onto the Automated verification requirement's two buckets (pure
-logic, user-facing behavior); low conceptual overhead for a ~600-line
-game.
-**Cons:** today's `tick()` mutates snake/state objects in place
+**Pros:** the resume-step fix is confined to `main.ts`'s own small step-timing
+code rather than buried in one large file; the input-queue-drop and
+best-score-overwrite bugs, fixed ad hoc before the rework, are pure-logic
+bugs whose fixes are pinned by core/storage unit tests with no mocking,
+making them structurally regression-proof rather than one-off patches;
+module boundaries map directly onto the Automated verification
+requirement's two buckets (pure logic, user-facing behavior); low
+conceptual overhead for a game this size.
+**Cons:** the original `tick()` mutated snake/state objects in place
 (`body.unshift`/`body.pop`); making it a true `state -> state` function
-means reworking that update logic, not just relocating side effects — a
-real, bounded one-time cost.
+meant reworking that update logic, not just relocating side effects — a
+real, bounded one-time cost, paid in Step 5.
 **Rejected alternatives:** layered-modules-without-purity, MVU/event-bus,
 class-based OOP, ECS — see [Alternatives Considered §1](#axis-1-modulearchitecture-decomposition).
 
 | Module | Owns | Does not own |
 |---|---|---|
-| `game-logic.ts` | State shape, `tick`, `queueDirection`, `wrap`, collision detection, scoring/leveling, round/match bookkeeping, screen-flow state and its transitions (start/play/pause/game-over), and the gameplay-tuning constants those rules use (grid size, speeds, points per food/level) | DOM, canvas, `localStorage`, time, randomness (injected) |
-| `render.ts` | Deriving what to draw from state; a thin executor that paints those commands to the 2D context | Game rules |
-| `dom.ts` | Template markup, DOM node refs, `updateHud`, screen-visibility toggles | Game rules, input handling |
-| `input.ts` | Keyboard/pointer/touch listeners, translating raw events to direction/turn commands; detecting the input presentation (the hover/pointer media query and its change listener) | Game rules, DOM structure |
-| `storage.ts` | `localStorage` read/write, the best-score-overwrite guard, key-prefixing | Game rules |
+| `game-logic.ts` | State shape; the transitions (`initialState`, `startGame`, `nextRound`, `pause`, `resume`, `queueDirection`, `turn`, `tick`) and queries (`stepMs`, `activeSnakes`, `roundStarted`, `wrap`) listed under [Core surface](#core-surface); collision detection, scoring/leveling, food placement, round/match bookkeeping, screen flow (start/menu/playing/game-over); and the gameplay-tuning constants those rules use (grid size, step times, points per food/level, turn-queue bound) | DOM, canvas, `localStorage`, time, randomness (injected) |
+| `render.ts` | `computeDrawCommands`, deriving what to draw from state; `paint`, a thin executor that paints those commands to the 2D context; the board's gradient and grid colours, as painter design constants | Game rules |
+| `dom.ts` | `mountDom(root)`: template markup and node refs, plus `updateHud` (which clears focus on a screen change), `showResult`, `setOverlayVisible`, `showInputMode`, `setIosInstallNoteVisible` and `clearFocus` | Game rules, input handling |
+| `input.ts` | The `Command` type; `bindInput`, the keyboard/pointer/swipe/button listeners that turn raw events into commands sent to `main.ts`; the pure mappings `keyAction` (key → command) and `swipeDirection` (with the swipe threshold); `detectInputPresentation` (the hover/pointer media query and its change listener) | Game rules (whether a command applies is the core's call), DOM structure |
+| `storage.ts` | `localStorage` read/write (`getBest`, `setBestIfHigher`, `getInputMode`, `setInputMode`), the best-score-overwrite guard, key-prefixing, and storage-failure handling | Game rules |
 | `config.ts` | Branding text, theme + gameplay colors, PWA manifest name/short name/description/colors/icons, the icon paths `index.html` links to, storage key prefix, home-link target | Any logic; the manifest's `start_url`/`scope` (left as literals — see [Cross-cutting concerns](#cross-cutting-concerns)); the served base path (not a value in the build at all — see [Cross-cutting concerns](#cross-cutting-concerns)) |
-| `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing, dispatching input → core → render/dom, boot-time platform checks (whether to show the iOS install note) | Game rules, rendering, DOM structure |
+| `main.ts` | Wiring the above: initial state, the browser's `requestAnimationFrame` ("rAF") loop and step timing (including the re-base on resume — see [Core surface](#core-surface)), `dispatch`ing input commands → core → render/dom, passing scores to the storage guard, choosing the input presentation (stored override, else detected) and clearing focus when a detected change applies, boot-time platform checks (whether to show the iOS install note) | Game rules, rendering, DOM structure |
 
 ### State & render flow
 
-Two clocks drive this game, same as today: the canvas repaints on
+Two clocks drive this game, as before the rework: the canvas repaints on
 **every** animation frame (cheap and unconditional, for a 21×21 grid),
 while game state only advances — via `tick()` — once every
-`currentStepMs`, the level-dependent step interval. Input handlers call
-`queueDirection()` immediately on keypress/tap, but that only updates a
-pending-direction queue; it doesn't itself trigger a repaint or HUD
+`stepMs(state)`, the level-dependent step interval. Input handlers send a
+`Command` to `main.ts`'s `dispatch` immediately on keypress/tap; a steering
+command becomes `queueDirection()` or `turn()`, which only updates a
+pending-direction queue. It doesn't itself trigger a repaint or HUD
 update, because the next unconditional frame-paint already shows current
 state. The HUD (score/level/best text, screen visibility) only changes
-when `tick()` actually mutates state, or on a discrete screen-transition
-action (start, menu, game over, continue) — so `updateHud()` is called
-from exactly those places, not from the per-frame paint. This is a
-formalization of what `main.ts`'s `loop()`/`draw()`/`updateHud()` already
-do today, not new behavior.
+after a step, or on a discrete screen-transition action (start, next
+round, menu, continue) — so `updateHud()` is called from exactly those
+places, not from the per-frame paint. This formalizes what the original
+`main.ts`'s `loop()`/`draw()`/`updateHud()` did, not new behavior.
 
 ```mermaid
 sequenceDiagram
@@ -404,20 +399,20 @@ sequenceDiagram
     participant D as dom.ts
 
     U->>IN: keydown / pointer / tap
-    IN->>M: queueDirection(player, dir)
-    M->>GL: queueDirection(state, player, dir)
+    IN->>M: dispatch(command)
+    M->>GL: queueDirection(state, player, dir) or turn(state, player, side)
     GL-->>M: new state (pending-direction queue updated only)
 
     loop every animation frame
         M->>R: computeDrawCommands(state)
-        R-->>M: draw instructions
-        M->>R: paint(ctx, instructions)
+        R-->>M: draw commands
+        M->>R: paint(ctx, commands, width, height)
     end
 
-    Note over M,GL: every currentStepMs
-    M->>GL: tick(state)
+    Note over M,GL: every stepMs(state)
+    M->>GL: tick(state, random)
     GL-->>M: new state (moved, scored, collided?)
-    M->>D: updateHud(state)
+    M->>D: updateHud(state, best)
 ```
 
 Two decisions shape this flow:
@@ -438,7 +433,7 @@ nodes → layout and focus-loss risk), a vDOM/diffing library, signals,
 pub-sub — see [§2](#axis-2-state-management--game-loop).
 
 **2. Canvas rendering as a pure function of state.**
-`render.ts` splits into a pure part that turns state into a plain list
+`render.ts` is split into a pure part that turns state into a plain list
 of "what to draw" (cell positions and colors) and a thin, deliberately
 untested executor that paints that list onto the 2D context — the exact
 data shape is an implementation detail.
@@ -459,16 +454,21 @@ The shape of the pure core, which the shell modules are built against:
 - **State** is one plain value. It holds mode, snakes, food, level, per-player
   turn queues, match tally, screen (`start` / `menu` / `playing` / `gameOver`)
   plus the screen paused from, and the round result.
-- **Transitions** are pure functions from state to new state: start game
-  (mode), next round, pause, resume, queue direction (player, direction),
-  turn (player, side, relative to the last accepted direction), and tick.
-  None of them mutates its input.
+- **Transitions** are pure functions from state to new state: initial state,
+  start game (mode), next round, pause, resume, queue direction (player,
+  direction), turn (player, side, relative to the last accepted direction),
+  and tick. None of them mutates its input, and one that doesn't apply
+  returns its input unchanged (the same object). Queries: the step interval,
+  the active snakes, whether a round has started, and wrapping a cell.
 - **Randomness** is injected. Anything that places food takes a
   `() => number` source, and `main.ts` passes `Math.random`.
 - **Time.** The core has no clock and only exposes the step interval for the
   current level. `main.ts` owns the `requestAnimationFrame` loop and the
   timestamp of the last step. On pause it keeps the part of the interval
-  already elapsed, and on resume it restores it. This is the resume fix.
+  already elapsed, and on resume the next frame re-bases the last-step
+  timestamp so that part is restored. This is the resume fix. Starting a
+  round drops any pending re-base, and its first step falls due on the next
+  frame.
 - **Best score.** The core never reads or writes it. It reports mode and the
   single-player score, and `main.ts` passes those to `storage.ts`, whose guard
   decides (Persistence boundary, below). The previous best, which the
@@ -481,14 +481,17 @@ The shape of the pure core, which the shell modules are built against:
 | Game rules (movement, collision, scoring, leveling, the input-queue-drop bug fix) | Unit tests on `game-logic.ts` | Vitest |
 | "What would be drawn" (canvas-driven in-game effect) | Unit tests on `render.ts`'s `computeDrawCommands` | Vitest |
 | Best-score-overwrite guard, storage failure handling | Unit tests on `storage.ts` | Vitest |
-| Screen transitions, HUD text, button/keyboard interactions | Simulated DOM events against the booted app (black-box), plus `dom.ts`/`input.ts` directly | Vitest + jsdom |
+| Screen transitions, HUD text, button/keyboard interactions, the deliberate deviations, the booted markup (snapshot) | Simulated DOM events against the booted app (black-box, through the [boot contract](#boot-contract)), plus `dom.ts`/`input.ts` directly | Vitest + jsdom |
 | Static copies of `config.ts` values in `index.html`/`styles.css` | Sync test comparing them | Vitest |
+| Serving: headers, statuses, unknown paths, offline, update | Checked against the Docker image, preview and prod when deploying, with one-off headless browser scripts kept out of the repo | Manual |
 | Visual layout (spacing, alignment, mobile/tablet polish) | Manual side-by-side comparison against prod | Manual |
 | Cross-engine compatibility | One-time manual spot-check per rendering engine (Chrome for Blink, Safari for WebKit, Firefox for Gecko — Edge shares Blink with Chrome, so isn't separately checked), each on one desktop and one mobile device, before shipping | Manual |
 
-No test runner touches a real browser or canvas — everything above is
-achievable because the architecture keeps rendering and DOM updates as
+No test runner touches a real browser or canvas — the automated rows above
+are achievable because the architecture keeps rendering and DOM updates as
 pure derivations of state, so tests supply state and assert on output.
+`npm run check` runs them all, with lint, format check, typecheck, build and
+audit.
 
 ### Cross-cutting concerns
 
@@ -496,21 +499,24 @@ pure derivations of state, so tests supply state and assert on output.
 colors (including the snake/food gameplay palette), the PWA manifest's
 name/colors/icons, the `localStorage` key prefix, the home-link target —
 imported by both app code and `vite.config.ts`'s Node-side manifest
-config. This closes two
-live, verified duplication bugs: `index.html`'s `<meta theme-color>`
-(`#111827`) already disagrees with the PWA manifest's `theme_color`
-(`#101318`), and `styles.css`'s `--red-player`/`--blue-player` already
-duplicate `main.ts`'s `snakePaint` literals (`#e11d48`/`#2563eb`) — canvas
-code should import those colors from `config.ts` instead of hardcoding
-them. **Con:** `index.html`'s own static `<meta>`/`<title>` tags (and
+config (which also takes `includeAssets` from its icon paths). This closed
+two duplication bugs: `index.html`'s `<meta theme-color>` (`#111827`)
+disagreed with the PWA manifest's `theme_color` (`#101318`), and is now
+`#101318` too; and `styles.css`'s `--red-player`/`--blue-player` duplicated
+the old `main.ts`'s `snakePaint` literals (`#e11d48`/`#2563eb`) — canvas
+code now imports those colors from `config.ts`. The board's gradient and
+grid colours are pure styling with one copy, so they stay as design
+constants in `render.ts`, like the `#111827` design stops in `styles.css`.
+**Con:** `index.html`'s own static `<meta>`/`<title>` tags (and
 `styles.css`'s player-colour properties) can't `import` a TS module, so
 they stay as copies kept honest by a sync test in the regular suite (this
 includes `index.html`'s icon links, since iOS uses the apple-touch-icon as
 the home-screen icon),
 not new build machinery.
-`config.ts` supplies the PWA manifest fields it owns (name, colors,
-icons), but deliberately leaves `start_url` and `scope` untouched at
-their current relative (`"."`) values — changing them would change the
+`config.ts` supplies the PWA manifest fields it owns (name, short name,
+description, colors, icons), but deliberately leaves `start_url` and
+`scope` as relative (`"."`) literals in `vite.config.ts`, next to a comment
+naming the PWA identity constraint — changing them would change the
 resolved installed-app identity and orphan existing installations, so
 this is a "leave alone" decision, not an omission. Rejected: CSS custom
 properties as the single mechanism — see
@@ -542,13 +548,16 @@ explicitly. Rejected: a hardcoded literal (today's shape), an environment-source
 build-time value, runtime path detection — see
 [§8](#axis-8-base-path-determination).
 
-**Entry-document caching.** `nginx.conf` gains an explicit
-`Cache-Control: no-cache`/`must-revalidate` header on `index.html` and on
-`/icons/` (whose file names are not content-hashed),
-matching the treatment its manifest and service-worker files already
-get, so a browser with no service worker active yet (or ever) always
-revalidates against the server rather than relying on unspecified
-browser-heuristic freshness rules. This is complementary to, not a
+**Entry-document caching.** `nginx.conf` sends `Cache-Control: no-cache`
+on the root URL, `index.html` and `/icons/` (whose file names are not
+content-hashed), the same as on the manifest and the service-worker files
+(`sw.js`, `registerSW.js`, `workbox-*.js`), so a browser with no service
+worker active yet (or ever) always revalidates against the server rather
+than relying on unspecified browser-heuristic freshness rules.
+Content-hashed `/assets/` get a one-year lifetime and `public, immutable`.
+The CDN in front (Cloudflare) must respect the origin's `Cache-Control`:
+Step 11 found its zone-wide Browser Cache TTL rewriting `no-cache` on the
+file types it caches, and it is now set to "Respect Existing Headers". This is complementary to, not a
 replacement for, the PWA's existing `autoUpdate` flow, with the root
 document served from the precache (per Base path), which is the primary mechanism behind a
 new deployment applying without prompting a returning, already-cached
@@ -556,33 +565,40 @@ user. Rejected: relying on nginx/browser defaults (today's shape),
 versioned atomically-swapped deploy directories — see
 [§10](#axis-10-entry-document-cache-control-strategy).
 
-**Persistence boundary.** A small typed `storage.ts` API (e.g. `getBest()`,
-`setBestIfHigher(score, opts)`) replaces inline `localStorage` calls. This
-makes the already-fixed best-score-overwrite guard a single, directly
-unit-tested function instead of an ad hoc patch, and gives `localStorage`
-access-failure handling
-(Safari private browsing, quota errors — unhandled today) one home instead
-of none. Rejected: inline calls scattered across modules — see
+**Persistence boundary.** A small typed `storage.ts` API (`getBest()`,
+`setBestIfHigher(score, { mode, best })`, `getInputMode()`,
+`setInputMode(mode)`) is the only code touching `localStorage`, replacing
+the old inline calls. This makes the already-fixed best-score-overwrite
+guard a single, directly unit-tested function instead of an ad hoc patch,
+and gives `localStorage` access-failure handling (Safari private browsing,
+quota errors — unhandled before the rework) one home instead of none: a
+failed read behaves as though nothing is stored, and a failed write is
+skipped while play continues. Rejected: inline calls scattered across modules — see
 [§6](#axis-6-persistencestorage-module-boundary).
 
-**DOM template ownership.** The ~75-line template-literal string in
-`main.ts` stays in its current shape; `dom.ts` takes ownership of it and
-thereafter only toggles existing nodes (text/classes/`hidden`), never
-re-templating. No Requirement demands restructuring it, and restructuring
+**DOM template ownership.** The ~75-line template-literal string from the
+old `main.ts` kept its shape; `dom.ts` owns it (only the branding text and
+home-link target now come from `config.ts`) and, after mounting it, only
+changes existing nodes (text, classes, attributes, `hidden`/`disabled`),
+never re-templating. No Requirement demands restructuring it, and restructuring
 it is exactly the kind of change that risks losing the manually-tuned
 placement/spacing/alignment the Visual result requirement protects.
 Rejected: moving markup into static `index.html`, a DOM-builder helper —
 see [§7](#axis-7-dom-template-authoringownership).
 
 **Lint/format, CI & vulnerability scanning.** Biome (single tool, single
-config) plus a GitHub Actions workflow running lint, typecheck, test,
-build, and `npm audit` across the full dependency tree, as a single
-required PR check, enforced by branch protection on `main` (which needs
-the repo public) — everything in `package.json` is a devDependency (no
-`dependencies` entry at all), so there's no prod/dev split to scope the
-audit to; any advisory accepted rather than fixed is recorded, with the
-reason it doesn't reach the browser, in a checked-in list the audit gate
-consults, per the Security requirement's carve-out. Rejected: ESLint + Prettier for lint/format — see
+config, `biome.json`; lint fails on warnings; Markdown is outside it) plus
+a GitHub Actions workflow (`.github/workflows/ci.yml`, on pull requests and
+pushes to `main`) running lint, format check, typecheck, test, build, and
+the audit gate, as a single required check named `check`, enforced by
+branch protection on `main` (which needs the repo public). `npm run check`
+runs the same sequence locally. The audit gate (`scripts/audit.mjs`) runs
+`npm audit` across the full dependency tree — everything in
+`package.json` is a devDependency (no `dependencies` entry at all), so
+there's no prod/dev split to scope the audit to. It fails on any advisory,
+at any severity, not recorded with the reason it doesn't reach the browser
+in the checked-in `audit-accepted.json`, per the Security requirement's
+carve-out, and on any accepted entry no longer reported. Rejected: ESLint + Prettier for lint/format — see
 [§4](#axis-4-lintformat-tooling); Dependabot alerts, a third-party
 scanner, and manual review for vulnerability scanning — see
 [§11](#axis-11-dependency-vulnerability-scanning-mechanism).
@@ -789,7 +805,7 @@ a config module the way JS-built markup can).
 
 How the path the app is served under (`/snake/` in production today) is
 decided and threaded into the Vite build, the built asset URLs, and the
-PWA manifest. Ground truth: `vite.config.ts` hardcodes `base: "/snake/"`.
+PWA manifest. Ground truth before the rework: `vite.config.ts` hardcoded `base: "/snake/"`.
 Production reaches the app's container through host-level Caddy, which
 strips the `/snake/` prefix (`handle_path`) before proxying to the
 container on its own loopback port — so the container's own `nginx.conf`
@@ -947,7 +963,8 @@ something this rework decides.
 
 How `index.html` itself is cached, given the Self-containment
 requirement that "a new deployment reaches users promptly... while
-unchanged large assets are not re-fetched." Ground truth: `nginx.conf`
+unchanged large assets are not re-fetched." Ground truth before the
+rework: `nginx.conf`
 already sets `Cache-Control: no-cache` on the manifest and service-worker
 files, and long-lived `immutable` caching on `/assets/` (content-hashed)
 and `/icons/` (not hashed, so a changed icon stays stale for up to a
@@ -966,7 +983,7 @@ cache-control on `index.html` governs is the first load before any
 service worker is active (or if it's ever unavailable) — a narrower,
 complementary case, which is what the options below actually compare.
 
-- **Chosen: add an explicit `no-cache`/`must-revalidate` header on
+- **Chosen: add an explicit `no-cache` header on
   `index.html`, and use it on `/icons/` instead of `immutable`**, matching the pattern already used for the manifest and
   service worker.
   **Pros:** guarantees every load revalidates against the server before
@@ -1080,7 +1097,7 @@ how each step is checked, and the test harness's contract with the app.
 - **Branch and PR.** All work is on `production-grade-rework` (PR #2, retitled
   once implementation starts). Commit at every substep. Push at the end of
   every step so CI runs on it. It stays the only open PR on this repo until
-  it merges in Step 10. The fix PRs in Step 11 and the docs PR in Step 12 then
+  it merges in Step 10. Any fix PRs in Step 11 and the docs PR in Step 12 then
   reuse the same branch name, restarted from `main` each time.
 - **Who.** Items marked **Nils** need Nils, on real devices. Everything else
   is the agent's. The agent has no browser of its own, so its browser checks
@@ -1090,8 +1107,8 @@ how each step is checked, and the test harness's contract with the app.
   need a secure context), and "network off" means stopping the app's
   container. Checks of preview and prod go to the origin server directly
   (as `curl --resolve` does), still through Caddy and TLS, so Cloudflare's
-  bot challenge doesn't interfere; the Cloudflare path is Nils' devtools
-  check in Step 11. The headless check drives the app, plays a
+  bot challenge doesn't interfere; the Cloudflare path is checked
+  separately, after the purge, in Step 11. The headless check drives the app, plays a
   few moves of each mode in each layout, and looks at the screenshots. This
   is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
@@ -1156,11 +1173,12 @@ on it.
   - **Existing-install device:** the iPhone holding the long-lived prod
     copy, both as a home-screen app and in Safari (on iOS these two keep
     separate data). Right before each prod deploy, **Nils** notes the stored
-    values in both (Best, and the control-type override if any), read from
-    `localStorage` in a Mac's Safari Web Inspector; they are compared right
-    after. That the new build is loaded is confirmed without
-    playing (a game could change Best): from a Mac's Safari Web Inspector,
-    the loaded script's file name matches the deployed build.
+    values in both (Best, and the control-type override if any); they are
+    compared right after. The plan was to read them from `localStorage`, and
+    the loaded script's file name, in a Mac's Safari Web Inspector. Without a
+    Mac, Nils agreed to reading them in-app instead (start one player, read
+    Best, pause at once, read the selected layout), which Steps 1 and 11
+    used.
   - **Test devices** for Step 9: at least an Android phone, an iPhone, an
     iPad and a Mac.
 
@@ -1177,7 +1195,7 @@ looked identical, since `5e088d1..33e1eb8` changes only logic in `main.ts`.
 | Storage unit | Exact key names and value formats, the best-score guard (two-player can't change it), failure handling at read and at write | Step 4 | Permanent |
 | Core unit | Every game rule listed under Automated verification except the best-score guard (Storage unit), plus turning relative to the last accepted direction, screen-flow transitions, and that food never lands on a snake. Written from the Requirements, not from the new code | Step 5 | Permanent |
 | Render unit | Draw commands: board only before the first round; food; one snake in single-player, two in two-player, each in its player colour; head distinct from body | Step 6 | Permanent |
-| `dom.ts` / `input.ts` unit | Only what the black-box suite reaches awkwardly, e.g. swipe threshold, inert controls outside play | Steps 7–8 | Permanent |
+| `dom.ts` / `input.ts` unit | Only what the black-box suite reaches awkwardly: in `dom.ts`, branding from `config.ts`, updates never replacing or adding elements, focus cleared only on a screen change; in `input.ts`, `keyAction`'s key mapping and the swipe threshold | Steps 7–8 | Permanent |
 
 Where CSS decides whether something is visible (panels, best tile, menu
 button, home link), the jsdom tests assert on the state attributes the CSS
@@ -1190,8 +1208,8 @@ which nothing automated covers until Step 9.
 
 ### Boot contract
 
-This is what the characterization harness relies on. It is exactly what
-today's `main.ts` already allows, with no new hook. Evaluating the entry
+This is what the characterization harness (`test/harness.ts`) relies on.
+It needs no test hook in the app. Evaluating the entry
 module in a document that contains `#app` boots the app. While running, the
 app reads only the following inputs, all of which the harness stubs or
 controls:
@@ -1221,9 +1239,9 @@ controls:
 
 Tests observe the app through the DOM (`data-screen`, `data-mode` and
 `data-input-mode`, HUD and overlay text, `hidden`/`disabled`), the URL, and
-`localStorage`. Start timing is pinned loosely, as today's behaviour: a
+`localStorage`. Start timing is pinned loosely, as the original behaviour: a
 round's first step falls due no later than one step interval after the
-last frame before the start input (today, on the very next frame). Exact
+last frame before the start input (in practice, on the very next frame). Exact
 step timing is asserted only after a step has been observed. Each test gets
 its own window (Vitest's jsdom environment
 gives one per file by default, so the harness creates them), so no
@@ -1231,7 +1249,8 @@ listener, animation frame or `<html>` attribute from an earlier app
 instance can reach it. The harness loads `src/`'s modules itself, one
 evaluation per window, so app modules import only each other and
 stylesheets, and don't use `import.meta`. Steps
-3–8 must keep this contract, so the suite can run unchanged.
+3–8 kept this contract, so the suite ran unchanged; later changes keep it
+too.
 
 ### Step 1. Tooling, CI, repo protection, prod at `main`
 
@@ -1282,8 +1301,9 @@ stylesheets, and don't use `import.meta`. Steps
       player, read Best, pause at once, read the selected layout). Safari
       Best 10, home-screen app Best 20, both Phone/tablet layout, unchanged
       after the deploy, no prompt. The loaded script name wasn't checked on
-      the device; this deploy changes logic only. Step 11 needs the Web
-      Inspector check (or an agreed substitute).*
+      the device; this deploy changes logic only. Step 11 used the same
+      in-app reading, agreed with Nils as the substitute for the Web
+      Inspector.*
 
 ### Step 2. Characterization tests against today's `main.ts`
 
@@ -1594,38 +1614,70 @@ stylesheets, and don't use `import.meta`. Steps
       `dist/`.*
 - [x] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
       as branch protection requires. CI then passes on `main`.
-      *Done 2026-12-15: Nils's LGTM; merged with a merge commit, CI green.*
+      *Done 2026-12-15: Nils's LGTM; merged with a merge commit, CI green,
+      and CI also passed on `main` at `3ae598d`.*
 
 ### Step 11. Production deploy and post-deploy verification
 
-- [ ] Deploy `main`'s merge commit per [Deploy
+- [x] Deploy `main`'s merge commit per [Deploy
       procedures](#deploy-procedures), keeping the `33e1eb8` image.
-- [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header and
+- [x] Through Caddy, using a direct-origin `curl`: the Step 3 header and
       status checks pass under `/snake/`, the unknown paths are 404 and
       nothing redirects outside `/snake/`.
-- [ ] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
+- [x] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
       fresh private window's devtools: `index.html`, `sw.js`, the manifest
       and an icon arrive with the no-cache headers, not served stale from
       Cloudflare's cache (`cf-cache-status`).
-- [ ] **Nils**, on the existing-install device:
-  - [ ] the update applies without a prompt (it may take a relaunch);
-  - [ ] it is still the same installed app: same home-screen entry, launches
+- [x] **Nils**, on the existing-install device:
+  - [x] the update applies without a prompt (it may take a relaunch);
+  - [x] it is still the same installed app: same home-screen entry, launches
         standalone, no second install offered;
-  - [ ] the stored values match those noted right before this deploy;
-  - [ ] with the network off, it launches (and, in Safari, `?players=2`
+  - [x] the stored values match those noted right before this deploy;
+  - [x] with the network off, it launches (and, in Safari, `?players=2`
         reloads).
-- [ ] Fill in the *pending prod* rows of the matrix.
-- [ ] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
+- [x] Fill in the *pending prod* rows of the matrix.
+- [x] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
       verify again. Step 12 waits until this step passes.
+
+      *Done 2026-12-15: `3ae598d` deployed. Image `snotalabs-snake:3ae598d`
+      built from a clean clone of GitHub `main` after `npm run check` passed
+      (304 tests); `/srv/snotalabs/snake/compose.yaml` pinned to it, the
+      previous compose kept as `compose.yaml.33e1eb8.bak`, `33e1eb8` image
+      kept. Container up, logs clean. Direct to origin through Caddy: every
+      Step 3 header and status check passes under `/snake/`, the unknown
+      paths are 404, and the only redirect is Caddy's own `/snake` →
+      `/snake/`. Headless check against prod passed: both modes, both
+      layouts, no errors, service worker registered. Zoidberg purged the
+      whole zone. Through Cloudflare (checked by the agent with `curl` and
+      a browser user agent rather than in Nils' devtools) the page, `?players=2`, `index.html`
+      and the manifest arrived `no-cache` (`cf-cache-status` DYNAMIC), but
+      `sw.js`, `registerSW.js`, the workbox file and the icons arrived as
+      `max-age=14400`: the zone-wide Browser Cache TTL (4 h) was rewriting
+      the origin's `no-cache` on file types Cloudflare caches, as it already
+      did before the rework. Zoidberg set Browser Cache TTL to "Respect
+      Existing Headers" and purged again; after that all of them arrived
+      `no-cache`, nothing was served stale, and `assets/` stayed
+      `public, max-age=31536000, immutable`. Existing-install iPhone,
+      checked by Nils with values read in-app as in Step 1 (agreed as the
+      substitute for the Web Inspector): before the deploy, Safari Best 40
+      and home-screen app Best 20, both Phone/tablet; after it the update
+      applied without a prompt, it is the same installed app, the values are
+      unchanged, it launches with the network off, and `?players=2` reloads
+      in Safari. The prod rows of PR #2's matrix are filled in.*
 
 ### Step 12. Final reconciliation
 
-- [ ] Bring `DESIGN.md` in line with what was built: module table, core
+- [x] Bring `DESIGN.md` in line with what was built: module table, core
       surface, boot contract, testing strategy, CI and serving. Every box
       before Step 12 is ticked.
-- [ ] README: how to run the checks.
-- [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
+- [x] README: how to run the checks.
+- [x] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
       preview `--base` step for snake. Do it in that repo's own PR.
-- [ ] Delete `WA.md`, the pointer to it at the top of this file, and any
-      other mention of it. Docs-only PR, then **Nils**' LGTM, then merge.
+      *snota-labs/snota-labs-setup#37: relative base and previews without
+      `--base`, plus Cloudflare's "Respect Existing Headers" setting.*
+- [x] Delete `WA.md`, the pointer to it at the top of this file, and any
+      other mention of it.
+- [x] Docs-only PR, then **Nils**' LGTM, then merge.
+      *Done 2026-12-15: PR #4 and snota-labs/snota-labs-setup#37, Nils's
+      LGTM on both, merged.*
