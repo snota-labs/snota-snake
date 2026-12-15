@@ -1,8 +1,5 @@
 # Snota Snake — Production Grade Rework
 
-See `WA.md` for how we are working on this. That file is temporary;
-this one is the durable record.
-
 ## Motivation
 
 Snota Snake is a small browser Snake game (single-player and local two-player)
@@ -1669,12 +1666,13 @@ too.
 
 ### Step 12. Final reconciliation
 
-- [ ] Bring `DESIGN.md` in line with what was built: module table, core
+- [x] Bring `DESIGN.md` in line with what was built: module table, core
       surface, boot contract, testing strategy, CI and serving. Every box
       before Step 12 is ticked.
-- [ ] README: how to run the checks.
+- [x] README: how to run the checks.
 - [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
       preview `--base` step for snake. Do it in that repo's own PR.
-- [ ] Delete `WA.md`, the pointer to it at the top of this file, and any
-      other mention of it. Docs-only PR, then **Nils**' LGTM, then merge.
+- [x] Delete `WA.md`, the pointer to it at the top of this file, and any
+      other mention of it.
+- [ ] Docs-only PR, then **Nils**' LGTM, then merge.
