@@ -1508,10 +1508,19 @@ stylesheets, and don't use `import.meta`. Steps
 
 ### Step 9. Acceptance
 
-- [ ] Preview deploy of the reviewed head.
-- [ ] Re-run Step 3's build-output and Docker image checks on the final
+- [x] Preview deploy of the reviewed head.
+      *Done: `78c8e5c` published to preview without `--base`.*
+- [x] Re-run Step 3's build-output and Docker image checks on the final
       build and image.
-- [ ] **Nils, upgrade rehearsal** on one iPhone, both in Safari and as a
+      *Done at `78c8e5c`. Build output: all references relative, no app
+      path anywhere, no navigation route in `sw.js`, manifest equal to
+      `main`'s (`start_url`, `scope` `"."`). Image from a fresh clone:
+      headers and statuses as in Step 3, no `Location` anywhere, its JS
+      byte-identical to the preview's; both modes playable in both layouts
+      with no console errors; with the service worker active, `/foo` and
+      `/foo/bar/` 404 online and the browser's error offline, root and
+      `?players=2` load offline.*
+- [x] **Nils, upgrade rehearsal** on one iPhone, both in Safari and as a
       home-screen app. First remove any preview home-screen app and clear
       the preview site's data in Safari. Publish `33e1eb8` to preview, add
       it to the home screen, and in both Safari and the home-screen app play
@@ -1519,6 +1528,8 @@ stylesheets, and don't use `import.meta`. Steps
       reviewed head over it. Then: the new build loads without a prompt, it
       is the same home-screen app, the stored values are kept, and with the
       network off it launches (and, in Safari, `?players=2` reloads).
+      *Done: `33e1eb8` then `78c8e5c` on preview; all four checks passed
+      in Safari and the home-screen app.*
 - [ ] **Nils, preview next to prod**, on the test devices (Deploy
       procedures → Devices).
   - [ ] Visual result. Placement, spacing and alignment match prod for
