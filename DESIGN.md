@@ -1671,11 +1671,13 @@ too.
       surface, boot contract, testing strategy, CI and serving. Every box
       before Step 12 is ticked.
 - [x] README: how to run the checks.
-- [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
+- [x] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
       preview `--base` step for snake. Do it in that repo's own PR.
       *snota-labs/snota-labs-setup#37: relative base and previews without
       `--base`, plus Cloudflare's "Respect Existing Headers" setting.*
 - [x] Delete `WA.md`, the pointer to it at the top of this file, and any
       other mention of it.
-- [ ] Docs-only PR, then **Nils**' LGTM, then merge.
+- [x] Docs-only PR, then **Nils**' LGTM, then merge.
+      *Done 2026-12-15: PR #4 and snota-labs/snota-labs-setup#37, Nils's
+      LGTM on both, merged.*
