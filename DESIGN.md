@@ -1648,7 +1648,8 @@ too.
       paths are 404, and the only redirect is Caddy's own `/snake` →
       `/snake/`. Headless check against prod passed: both modes, both
       layouts, no errors, service worker registered. Zoidberg purged the
-      whole zone. Through Cloudflare the page, `?players=2`, `index.html`
+      whole zone. Through Cloudflare (checked by the agent with `curl` and
+      a browser user agent rather than in Nils' devtools) the page, `?players=2`, `index.html`
       and the manifest arrived `no-cache` (`cf-cache-status` DYNAMIC), but
       `sw.js`, `registerSW.js`, the workbox file and the icons arrived as
       `max-age=14400`: the zone-wide Browser Cache TTL (4 h) was rewriting
@@ -1673,6 +1674,8 @@ too.
 - [ ] `snota-labs-setup`: correct anything this rework made untrue, such as
       the claim that frontend builds need the matching base path, or the
       preview `--base` step for snake. Do it in that repo's own PR.
+      *snota-labs/snota-labs-setup#37: relative base and previews without
+      `--base`, plus Cloudflare's "Respect Existing Headers" setting.*
 - [x] Delete `WA.md`, the pointer to it at the top of this file, and any
       other mention of it.
 - [ ] Docs-only PR, then **Nils**' LGTM, then merge.
