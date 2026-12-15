@@ -1,7 +1,12 @@
 import "./styles.css";
 import { mountDom } from "./dom";
 import * as core from "./game-logic";
-import { bindInput, type Command, detectInputPresentation } from "./input";
+import {
+  bindInput,
+  type Command,
+  detectInputPresentation,
+  uprightPromptQuery,
+} from "./input";
 import { computeDrawCommands, paint } from "./render";
 import {
   getBest,
@@ -21,6 +26,12 @@ let detectedInputMode = detectInputPresentation(window, (mode) => {
 });
 
 applyInputMode();
+// Turning a phone sideways covers the game with a prompt (styles.css), so
+// pause, and ignore input until it is upright again.
+const sideways = window.matchMedia(uprightPromptQuery);
+sideways.addEventListener("change", () => {
+  if (sideways.matches) showMenuScreen();
+});
 let state: core.GameState = core.initialState(Math.random);
 let best = getBest();
 // Step timing (DESIGN.md → Core surface → Time). All times are rAF timestamps.
@@ -40,6 +51,7 @@ requestAnimationFrame(loop);
 bindInput(dom, () => state, dispatch);
 
 function dispatch(command: Command) {
+  if (sideways.matches) return;
   switch (command.kind) {
     case "direction":
       state = core.queueDirection(state, command.player, command.direction);

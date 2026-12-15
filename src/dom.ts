@@ -79,6 +79,10 @@ const template = `
         <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
       </span>
     </div>
+
+    <div class="upright-prompt" role="status">
+      <p>Turn your phone upright to play</p>
+    </div>
   </main>
 `;
 

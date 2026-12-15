@@ -21,7 +21,9 @@ export default defineConfig({
         start_url: ".",
         scope: ".",
         display: "standalone",
-        orientation: "any",
+        // Best effort: Android installs honour it, iOS ignores it, so the
+        // upright prompt (uprightPromptQuery) covers the rest.
+        orientation: "portrait",
         background_color: backgroundColor,
         theme_color: themeColor,
         categories: ["games"],

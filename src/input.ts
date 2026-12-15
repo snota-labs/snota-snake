@@ -26,6 +26,13 @@ export type InputContext = Readonly<{ screen: Screen; mode: Mode }>;
 /** The hover/pointer query whose match selects the keyboard presentation. */
 export const keyboardPresentationQuery = "(hover: hover) and (pointer: fine)";
 
+/**
+ * A phone held sideways: too short for the board and controls, so the app
+ * asks to be turned upright and play waits. Copied in styles.css.
+ */
+export const uprightPromptQuery =
+  "(orientation: landscape) and (max-height: 500px) and (pointer: coarse)";
+
 /** A swipe shorter than this, in CSS pixels on both axes, is a tap: no turn. */
 export const swipeThresholdPx = 24;
 
