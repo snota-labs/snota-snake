@@ -1080,7 +1080,7 @@ how each step is checked, and the test harness's contract with the app.
 - **Branch and PR.** All work is on `production-grade-rework` (PR #2, retitled
   once implementation starts). Commit at every substep. Push at the end of
   every step so CI runs on it. It stays the only open PR on this repo until
-  it merges in Step 10. The fix PRs in Step 11 and the docs PR in Step 12 then
+  it merges in Step 10. Any fix PRs in Step 11 and the docs PR in Step 12 then
   reuse the same branch name, restarted from `main` each time.
 - **Who.** Items marked **Nils** need Nils, on real devices. Everything else
   is the agent's. The agent has no browser of its own, so its browser checks
@@ -1090,8 +1090,8 @@ how each step is checked, and the test harness's contract with the app.
   need a secure context), and "network off" means stopping the app's
   container. Checks of preview and prod go to the origin server directly
   (as `curl --resolve` does), still through Caddy and TLS, so Cloudflare's
-  bot challenge doesn't interfere; the Cloudflare path is Nils' devtools
-  check in Step 11. The headless check drives the app, plays a
+  bot challenge doesn't interfere; the Cloudflare path is checked
+  separately, after the purge, in Step 11. The headless check drives the app, plays a
   few moves of each mode in each layout, and looks at the screenshots. This
   is a one-off check, not a test suite, and nothing is added to the repo.
 - **Step gate.** A step's box is ticked only when all of these hold: lint,
@@ -1156,11 +1156,12 @@ on it.
   - **Existing-install device:** the iPhone holding the long-lived prod
     copy, both as a home-screen app and in Safari (on iOS these two keep
     separate data). Right before each prod deploy, **Nils** notes the stored
-    values in both (Best, and the control-type override if any), read from
-    `localStorage` in a Mac's Safari Web Inspector; they are compared right
-    after. That the new build is loaded is confirmed without
-    playing (a game could change Best): from a Mac's Safari Web Inspector,
-    the loaded script's file name matches the deployed build.
+    values in both (Best, and the control-type override if any); they are
+    compared right after. The plan was to read them from `localStorage`, and
+    the loaded script's file name, in a Mac's Safari Web Inspector. Without a
+    Mac, Nils agreed to reading them in-app instead (start one player, read
+    Best, pause at once, read the selected layout), which Steps 1 and 11
+    used.
   - **Test devices** for Step 9: at least an Android phone, an iPhone, an
     iPad and a Mac.
 
@@ -1282,8 +1283,9 @@ stylesheets, and don't use `import.meta`. Steps
       player, read Best, pause at once, read the selected layout). Safari
       Best 10, home-screen app Best 20, both Phone/tablet layout, unchanged
       after the deploy, no prompt. The loaded script name wasn't checked on
-      the device; this deploy changes logic only. Step 11 needs the Web
-      Inspector check (or an agreed substitute).*
+      the device; this deploy changes logic only. Step 11 used the same
+      in-app reading, agreed with Nils as the substitute for the Web
+      Inspector.*
 
 ### Step 2. Characterization tests against today's `main.ts`
 
@@ -1594,29 +1596,55 @@ stylesheets, and don't use `import.meta`. Steps
       `dist/`.*
 - [x] **Nils** reviews PR #2 and gives an explicit LGTM. Merge with CI green,
       as branch protection requires. CI then passes on `main`.
-      *Done 2026-12-15: Nils's LGTM; merged with a merge commit, CI green.*
+      *Done 2026-12-15: Nils's LGTM; merged with a merge commit, CI green,
+      and CI also passed on `main` at `3ae598d`.*
 
 ### Step 11. Production deploy and post-deploy verification
 
-- [ ] Deploy `main`'s merge commit per [Deploy
+- [x] Deploy `main`'s merge commit per [Deploy
       procedures](#deploy-procedures), keeping the `33e1eb8` image.
-- [ ] Through Caddy, using a direct-origin `curl`: the Step 3 header and
+- [x] Through Caddy, using a direct-origin `curl`: the Step 3 header and
       status checks pass under `/snake/`, the unknown paths are 404 and
       nothing redirects outside `/snake/`.
-- [ ] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
+- [x] **Nils**, after the deploy's Cloudflare purge, through Cloudflare in a
       fresh private window's devtools: `index.html`, `sw.js`, the manifest
       and an icon arrive with the no-cache headers, not served stale from
       Cloudflare's cache (`cf-cache-status`).
-- [ ] **Nils**, on the existing-install device:
-  - [ ] the update applies without a prompt (it may take a relaunch);
-  - [ ] it is still the same installed app: same home-screen entry, launches
+- [x] **Nils**, on the existing-install device:
+  - [x] the update applies without a prompt (it may take a relaunch);
+  - [x] it is still the same installed app: same home-screen entry, launches
         standalone, no second install offered;
-  - [ ] the stored values match those noted right before this deploy;
-  - [ ] with the network off, it launches (and, in Safari, `?players=2`
+  - [x] the stored values match those noted right before this deploy;
+  - [x] with the network off, it launches (and, in Safari, `?players=2`
         reloads).
-- [ ] Fill in the *pending prod* rows of the matrix.
-- [ ] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
+- [x] Fill in the *pending prod* rows of the matrix.
+- [x] **On failure:** roll back, fix on a new PR (Conventions), redeploy,
       verify again. Step 12 waits until this step passes.
+
+      *Done 2026-12-15: `3ae598d` deployed. Image `snotalabs-snake:3ae598d`
+      built from a clean clone of GitHub `main` after `npm run check` passed
+      (304 tests); `/srv/snotalabs/snake/compose.yaml` pinned to it, the
+      previous compose kept as `compose.yaml.33e1eb8.bak`, `33e1eb8` image
+      kept. Container up, logs clean. Direct to origin through Caddy: every
+      Step 3 header and status check passes under `/snake/`, the unknown
+      paths are 404, and the only redirect is Caddy's own `/snake` →
+      `/snake/`. Headless check against prod passed: both modes, both
+      layouts, no errors, service worker registered. Zoidberg purged the
+      whole zone. Through Cloudflare the page, `?players=2`, `index.html`
+      and the manifest arrived `no-cache` (`cf-cache-status` DYNAMIC), but
+      `sw.js`, `registerSW.js`, the workbox file and the icons arrived as
+      `max-age=14400`: the zone-wide Browser Cache TTL (4 h) was rewriting
+      the origin's `no-cache` on file types Cloudflare caches, as it already
+      did before the rework. Zoidberg set Browser Cache TTL to "Respect
+      Existing Headers" and purged again; after that all of them arrived
+      `no-cache`, nothing was served stale, and `assets/` stayed
+      `public, max-age=31536000, immutable`. Existing-install iPhone,
+      checked by Nils with values read in-app as in Step 1 (agreed as the
+      substitute for the Web Inspector): before the deploy, Safari Best 40
+      and home-screen app Best 20, both Phone/tablet; after it the update
+      applied without a prompt, it is the same installed app, the values are
+      unchanged, it launches with the network off, and `?players=2` reloads
+      in Safari. The prod rows of PR #2's matrix are filled in.*
 
 ### Step 12. Final reconciliation
 
