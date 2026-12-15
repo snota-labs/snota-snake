@@ -1530,7 +1530,7 @@ stylesheets, and don't use `import.meta`. Steps
       network off it launches (and, in Safari, `?players=2` reloads).
       *Done: `33e1eb8` then `78c8e5c` on preview; all four checks passed
       in Safari and the home-screen app.*
-- [ ] **Nils, preview next to prod**, on the test devices (Deploy
+- [x] **Nils, preview next to prod**, on the test devices (Deploy
       procedures → Devices).
       *Headless support so far (not a substitute for the devices): both
       modes playable with no console errors, and Enter, Space and a tap on
@@ -1562,13 +1562,21 @@ stylesheets, and don't use `import.meta`. Steps
   - [x] Deviations as specified: keyboard turns, focus cleared on screen
         change (including Menu during play), `?players=` kept in the
         URL, resume without a jump, one theme colour.
-  - [ ] PWA on preview. Add it to the home screen on Android and on iOS. It
+  - [x] PWA on preview. Add it to the home screen on Android and on iOS. It
         runs offline once cached. Publish another preview build that visibly
         differs (a marker on a throwaway local commit, never pushed), confirm
         it applies without a prompt, then republish the reviewed head. The
         iOS install note appears in Safari and not in the installed app.
-- [ ] Fix whatever comes up on the branch, each fix with a test where one can
+- [x] Fix whatever comes up on the branch, each fix with a test where one can
       express it. Re-run the affected checks.
+
+      *Done. PWA: installed on Android and iOS and runs offline; a
+      throwaway marker build (local commit `1ba0a63`, never pushed) applied
+      without a prompt in the Android app, the iOS home-screen app and iOS
+      Safari, and `78c8e5c` was republished over it the same way. The install
+      note does not show in the installed app. (The long marker title
+      overflowed the start screen at phone width; the real title fits.)
+      Nothing came up that needed a fix.*
 
 ### Step 10. Requirements traceability, review, merge
 
