@@ -153,7 +153,8 @@ loads the app).
   just ended, except in two-player in the on-screen-control layout.
 - A menu control to pause is present during play except in two-player in the
   on-screen-control layout — the one combination with no hardware Escape key
-  either, so an in-progress two-player round on a phone cannot be paused.
+  either, so an in-progress two-player round on a phone cannot be paused
+  (except by turning the phone sideways, see the upright prompt below).
   Where available, pausing and resuming returns to exactly where play left
   off, resuming play frozen at the paused instant rather than immediately
   advancing a step; pausing is also available from game-over, returning to

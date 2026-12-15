@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { uprightPromptQuery } from "../src/input";
 import { bootApp, disposeApps } from "./harness";
-import { startOnePlayer, startTwoPlayer } from "./scenarios";
+import { redWinsRound, startOnePlayer, startTwoPlayer } from "./scenarios";
 
 afterEach(() => {
   expect(disposeApps()).toEqual([]);
@@ -42,5 +42,29 @@ describe("phone turned sideways", () => {
     app.setMedia(uprightPromptQuery, true);
     app.setMedia(uprightPromptQuery, false);
     expect(app.screen).toBe("start");
+  });
+
+  it("keeps the game-over result", () => {
+    const app = startTwoPlayer();
+    redWinsRound(app);
+    app.setMedia(uprightPromptQuery, true);
+    app.setMedia(uprightPromptQuery, false);
+    expect(app.screen).toBe("gameOver");
+  });
+
+  it("makes the covered game inert, and only while covered", () => {
+    const app = bootApp();
+    const inert = () =>
+      [...app.shell.children].map((child) => child.hasAttribute("inert"));
+    app.setMedia(uprightPromptQuery, true);
+    expect(app.$(".upright-prompt").hasAttribute("inert")).toBe(false);
+    expect(inert().filter(Boolean)).toHaveLength(app.shell.children.length - 1);
+    app.setMedia(uprightPromptQuery, false);
+    expect(inert().some(Boolean)).toBe(false);
+  });
+
+  it("is inert from boot when already sideways", () => {
+    const app = bootApp({ media: { [uprightPromptQuery]: true } });
+    expect(app.$(".home-link").hasAttribute("inert")).toBe(true);
   });
 });

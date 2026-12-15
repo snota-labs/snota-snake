@@ -29,8 +29,10 @@ applyInputMode();
 // Turning a phone sideways covers the game with a prompt (styles.css), so
 // pause, and ignore input until it is upright again.
 const sideways = window.matchMedia(uprightPromptQuery);
+dom.setCovered(sideways.matches);
 sideways.addEventListener("change", () => {
-  if (sideways.matches) showMenuScreen();
+  dom.setCovered(sideways.matches);
+  if (sideways.matches && state.screen === "playing") showMenuScreen();
 });
 let state: core.GameState = core.initialState(Math.random);
 let best = getBest();
