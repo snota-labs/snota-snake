@@ -1532,6 +1532,12 @@ stylesheets, and don't use `import.meta`. Steps
       in Safari and the home-screen app.*
 - [ ] **Nils, preview next to prod**, on the test devices (Deploy
       procedures → Devices).
+      *Headless support so far (not a substitute for the devices): both
+      modes playable with no console errors, and Enter, Space and a tap on
+      a turn control each give one turn, focus cases pass and `?players=`
+      kept, in Chromium, WebKit and Firefox. Phone landscape (844×390,
+      932×430, 1000×460): board and controls at the same boxes as prod.
+      Nils: landscape on an iPhone matches prod.*
   - [ ] Visual result. Placement, spacing and alignment match prod for
         start, single-player, two-player, pause, and game over (both modes),
         in both layouts, on a phone in portrait, a tablet and a desktop. Phone
