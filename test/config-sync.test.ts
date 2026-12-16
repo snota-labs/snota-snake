@@ -15,6 +15,7 @@ import {
   playerColors,
   themeColor,
 } from "../src/config";
+import { uprightPromptQuery } from "../src/input";
 import stylesCss from "../src/styles.css?raw";
 
 const head = new JSDOM(indexHtml).window.document.head;
@@ -106,5 +107,20 @@ describe("styles.css matches config.ts", () => {
 
   it("page background is the background colour", () => {
     expect(root.get("background")).toBe(backgroundColor);
+  });
+});
+
+describe("styles.css upright prompt matches src", () => {
+  it("is shown by the same media query as uprightPromptQuery", () => {
+    expect(stylesCss).toContain(`@media ${uprightPromptQuery} {`);
+  });
+
+  it("covers the game in the page background colour", () => {
+    const block = stylesCss.slice(
+      stylesCss.indexOf(`@media ${uprightPromptQuery}`),
+    );
+    expect(/background: (#[0-9a-f]{6});/.exec(block)?.[1]).toBe(
+      backgroundColor,
+    );
   });
 });

@@ -153,7 +153,8 @@ loads the app).
   just ended, except in two-player in the on-screen-control layout.
 - A menu control to pause is present during play except in two-player in the
   on-screen-control layout — the one combination with no hardware Escape key
-  either, so an in-progress two-player round on a phone cannot be paused.
+  either, so an in-progress two-player round on a phone cannot be paused
+  (except by turning the phone sideways, see the upright prompt below).
   Where available, pausing and resuming returns to exactly where play left
   off, resuming play frozen at the paused instant rather than immediately
   advancing a step; pausing is also available from game-over, returning to
@@ -215,6 +216,11 @@ loads the app).
   for single-player, awkward for two-player, and unworkable wherever the
   browser doesn't collapse its address bar — so the resulting cramped
   presentation is accepted rather than treated as a defect to fix here.
+  Later change: phones are kept upright instead, best effort. The manifest
+  asks for portrait (Android installs honour it, iOS ignores it), and a phone
+  held sideways (`uprightPromptQuery` in `src/input.ts`) shows "Turn your
+  phone upright to play", pauses play and ignores input. Tablets and
+  desktops are unaffected.
 - Browser gestures that would otherwise interfere with play — page scrolling
   and pull-to-refresh from a swipe on the board, and zoom or text selection
   from rapid tapping of the on-screen controls — remain suppressed, and

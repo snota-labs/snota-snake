@@ -106,5 +106,8 @@ exports[`boot > booted markup matches the snapshot 1`] = `
       <kbd>
         "↓"
       <kbd>
-        "→""
+        "→"
+  <div class="upright-prompt" role="status">
+    <p>
+      "Turn your phone upright to play""
 `;

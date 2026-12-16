@@ -79,6 +79,10 @@ const template = `
         <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
       </span>
     </div>
+
+    <div class="upright-prompt" role="status">
+      <p>Turn your phone upright to play</p>
+    </div>
   </main>
 `;
 
@@ -195,6 +199,16 @@ export function mountDom(root: HTMLElement) {
     }
   }
 
+  /** While the upright prompt covers the game, the rest can't take focus or be read. */
+  function setCovered(covered: boolean) {
+    for (const child of nodes.shell.children) {
+      if (!child.classList.contains("upright-prompt")) {
+        child.toggleAttribute("inert", covered);
+      }
+    }
+    if (covered) clearFocus();
+  }
+
   function setIosInstallNoteVisible(visible: boolean) {
     nodes.iosInstallNote.hidden = !visible;
   }
@@ -206,6 +220,7 @@ export function mountDom(root: HTMLElement) {
     setOverlayVisible,
     showInputMode,
     setIosInstallNoteVisible,
+    setCovered,
     clearFocus,
   };
 }
